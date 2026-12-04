@@ -62,7 +62,9 @@ end
 
 local function hide_rows()
   for _, row in ipairs(state.rows) do
-    X.ui.set_visible(row.button, false)
+    if not X.ui.detach(state.panel, row.button) then
+      X.ui.set_visible(row.button, false)
+    end
   end
   state.rows = {}
 end
