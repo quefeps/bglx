@@ -184,6 +184,15 @@ def _is_bglx_path(name: str) -> bool:
     )
 
 
+def _parent_directories(files: dict[str, bytes]) -> set[str]:
+    dirs: set[str] = set()
+    for name in files:
+        parts = name.split("/")
+        for index in range(1, len(parts)):
+            dirs.add("/".join(parts[:index]) + "/")
+    return dirs
+
+
 def _render_checksums(existing_text: str | None, new_hashes: dict[str, str]) -> bytes:
     if existing_text is None:
         lines: list[str] = []
@@ -225,6 +234,7 @@ def _write_zip(
     entries: list[tuple[zipfile.ZipInfo, bytes]],
     overrides: dict[str, bytes],
     comment: bytes = b"",
+    directories: set[str] | None = None,
 ) -> None:
     output.parent.mkdir(parents=True, exist_ok=True)
     handle, temp_name = tempfile.mkstemp(prefix=output.name + ".", suffix=".tmp", dir=output.parent)
@@ -250,6 +260,20 @@ def _write_zip(
                 info.external_attr = 0o644 << 16
                 info.create_system = 3
                 out.writestr(info, overrides[name])
+                seen.add(name)
+
+            # Explicit directory entries matter for VFS-backed directory scans.
+            # An extracted filesystem creates them anyway, but the plugin
+            # manager enumerates plugin/ through Lib.dir.
+            for name in sorted(directories or ()):
+                if name in seen:
+                    continue
+                info = zipfile.ZipInfo(name, date_time=(2026, 1, 1, 0, 0, 0))
+                info.compress_type = zipfile.ZIP_STORED
+                info.external_attr = (0o40755 << 16) | 0x10
+                info.create_system = 3
+                out.writestr(info, b"")
+                seen.add(name)
         os.replace(temp_path, output)
     finally:
         if temp_path.exists():
@@ -339,7 +363,13 @@ def inject(
         else:
             added.append(name)
 
-    _write_zip(output, entries, overrides, comment=comment)
+    _write_zip(
+        output,
+        entries,
+        overrides,
+        comment=comment,
+        directories=_parent_directories(overrides),
+    )
 
     return InjectResult(
         source=source,
@@ -397,7 +427,7 @@ def verify(path: Path) -> tuple[list[str], list[str]]:
     checksum_text = data.get(CHECKSUM_PATH, b"").decode("utf-8", "ignore")
     _, hashes = _parse_checksums(checksum_text)
     for name, blob in data.items():
-        if not _is_bglx_path(name):
+        if not _is_bglx_path(name) or name.endswith("/"):
             continue
         recorded = hashes.get(name)
         if recorded is None:
@@ -452,7 +482,7 @@ def list_info(path: Path) -> dict[str, object]:
     client_entry = (CLIENT_PREFIX / "init.lua").as_posix()
     mode = "plugin" if plugin_entry in data else "client" if client_entry in data else None
     prefix = _runtime_prefix(mode) if mode else None
-    present = [n for n in names if _is_bglx_path(n)]
+    present = [n for n in names if _is_bglx_path(n) and not n.endswith("/")]
     build_path = (prefix / "build.lua").as_posix() if prefix else ""
     build = data.get(build_path, b"").decode("utf-8", "ignore")
     version = None

@@ -68,7 +68,7 @@ class PackTests(unittest.TestCase):
 
                 checksums = zf.read("checksums.md5").decode()
                 for name in names:
-                    if name.startswith("plugin/bglx/"):
+                    if name.startswith("plugin/bglx/") and not name.endswith("/"):
                         self.assertIn(f"{md5(zf.read(name))} *{name}", checksums)
 
             errors, warnings = verify(result.output)
