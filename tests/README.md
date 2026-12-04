@@ -17,6 +17,15 @@ workspace:
 Point `BGLX_G2041` somewhere else if needed. The test injects into a copy,
 extracts the Lua tree, and boots it with `tests/host_g2041.lua`.
 
+`tests/test_g2033.py` does the same for Anime Fighting Simulator:
+
+```
+../BlockmanGO-App-Vault/engine2-g2033-hack/g2033_hack.zip
+```
+
+Set `BGLX_G2033` to another copy. It checks the bytecode `lua/main.lua` stays
+identical and boots the plugin layout.
+
 `tests/test_runtime.lua` runs the runtime against the same host without touching
 a zip:
 
