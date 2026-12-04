@@ -97,6 +97,42 @@ class G2033PackageTests(unittest.TestCase):
             self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
             self.assertIn("0 failed", proc.stdout)
 
+    def test_premade_surface_boots(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_path = Path(tmp)
+            source = tmp_path / "g2033.zip"
+            shutil.copy2(G2033, source)
+            out = tmp_path / "g2033-surface.zip"
+            inject(
+                source,
+                out,
+                scripts=[REPO / "premade" / "g2033"],
+            )
+            errors, warnings = verify(out)
+            self.assertEqual(errors, [], warnings)
+
+            lua = find_lua()
+            if not lua:
+                self.skipTest("no Lua 5.3 binary available (set BGLX_LUA)")
+            extract = tmp_path / "extract"
+            with zipfile.ZipFile(out) as zf:
+                for name in zf.namelist():
+                    if name.startswith("plugin/bglx/"):
+                        zf.extract(name, extract)
+            proc = subprocess.run(
+                [
+                    lua,
+                    str(REPO / "tests" / "test_injected_g2033_surface.lua"),
+                    str(extract / "plugin" / "bglx" / "lua"),
+                    str(REPO),
+                    str(extract),
+                ],
+                capture_output=True,
+                text=True,
+            )
+            self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+            self.assertIn("0 failed", proc.stdout)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -24,7 +24,11 @@ extracts the Lua tree, and boots it with `tests/host_g2041.lua`.
 ```
 
 Set `BGLX_G2033` to another copy. It checks the bytecode `lua/main.lua` stays
-identical and boots the plugin layout.
+identical and boots the plugin layout. A second test injects `premade/g2033`
+and checks that `bglx.g2033` exists without creating a panel.
+
+`tests/test_g2033_surface.lua` exercises the surface on its own: packets,
+features, the player list, the kill lookup and `stop_all()`.
 
 `tests/test_runtime.lua` runs the runtime against the same host without touching
 a zip:

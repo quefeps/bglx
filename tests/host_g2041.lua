@@ -139,9 +139,61 @@ function M.install(opts)
     return true
   end
 
-  _G.Me = setmetatable({
-    data = function() return {} end,
-  }, { __index = Player })
+  M.values = {
+    curHp = 100,
+    maxHp = 100,
+    atk = 10,
+    speed = 1,
+    moveSpeed = 0.2,
+    hurtSub = 1,
+  }
+  M.fly_mode = 0
+  M.props = {}
+
+  _G.BigInteger = {
+    Create = function(value)
+      return { IsBigInteger = true, value = value }
+    end,
+    Recover = function(value)
+      if type(value) == "table" then return value.value end
+      return value
+    end,
+  }
+
+  local function entity(objID, name, isMain)
+    local e = {
+      objID = objID,
+      name = name,
+      isPlayer = true,
+      isMainPlayer = isMain or false,
+    }
+    function e:isValid() return true end
+    function e:getCfgName() return "myplugin/player1" end
+    function e:getPosition() return { x = 1, y = 2, z = 3 } end
+    function e:getCurHp() return M.values.curHp end
+    function e:getMaxHp() return M.values.maxHp end
+    return e
+  end
+
+  _G.Me = entity(100, "Tester", true)
+  setmetatable(Me, { __index = Player })
+  Me.data = function() return {} end
+  Me.map = { name = "map001" }
+  function Me:getValue(key) return M.values[key] or 0 end
+  function Me:setValue(key, value) M.values[key] = value end
+  function Me:setFlyMode(value) M.fly_mode = value end
+  function Me:setEntityProp(key, value) M.props[key] = value end
+
+  _G.World.CurWorld = {
+    getAllEntity = function()
+      return { Me, entity(200, "Other", false) }
+    end,
+  }
+
+  local event_handlers = {}
+  _G.Event = {
+    EVENT_RANK_INFO_UPDATE = "EVENT_RANK_INFO_UPDATE",
+  }
 
   _G.Lib = {
     log = function(_line) M.lib_logs = M.lib_logs + 1 end,
@@ -152,6 +204,27 @@ function M.install(opts)
         keys[key] = list
       end
       list[#list + 1] = fn
+    end,
+    subscribeEvent = function(name, fn)
+      local list = event_handlers[name]
+      if not list then
+        list = {}
+        event_handlers[name] = list
+      end
+      list[#list + 1] = fn
+      return function()
+        for index, current in ipairs(list) do
+          if current == fn then
+            table.remove(list, index)
+            return
+          end
+        end
+      end, #list
+    end,
+    emitEvent = function(name, ...)
+      for _, fn in ipairs(event_handlers[name] or {}) do
+        pcall(fn, ...)
+      end
     end,
   }
 
