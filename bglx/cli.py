@@ -3,10 +3,12 @@
 from __future__ import annotations
 
 import argparse
+import json
 import sys
 from pathlib import Path
 
 from . import __version__
+from .audit import audit_directory, audit_package
 from .pack import PackError, eject, inject, list_info, verify
 
 INSTALL_HINT = (
@@ -57,6 +59,13 @@ def _parser() -> argparse.ArgumentParser:
     eject_p = sub.add_parser("eject", help="remove bglx from a package")
     eject_p.add_argument("package", type=Path)
     eject_p.add_argument("-o", "--output", type=Path, help="output zip (default: <name>-clean.zip)")
+
+    audit_p = sub.add_parser("audit", help="inspect one package or a folder of engine2 zips")
+    audit_p.add_argument("package", type=Path, nargs="?")
+    audit_p.add_argument("--all", dest="all_dir", type=Path, help="directory containing one subfolder per game")
+    audit_p.add_argument("--game-id", help="override the inferred game id")
+    audit_p.add_argument("--inject-check", action="store_true", help="also inject and verify a temporary copy")
+    audit_p.add_argument("--json", action="store_true", help="print the full JSON result")
 
     return parser
 
@@ -119,6 +128,42 @@ def _cmd_eject(args: argparse.Namespace) -> int:
     return 0
 
 
+def _print_audit(row: dict) -> None:
+    print(f"{row.get('game'):<12} {row.get('archetype', '?'):<10} "
+          f"entry={row.get('entry', '?'):<8} lua={row.get('lua', 0):<4} "
+          f"bts={row.get('bts', 0):<4} modules={row.get('modules', 0):<3} "
+          f"plugin_dirs={row.get('plugin_dirs', 0)}")
+    for warning in row.get("warnings", []):
+        print(f"  warning: {warning}")
+    merge = row.get("inject")
+    if merge:
+        print(f"  inject: {'ok' if merge.get('ok') else 'FAILED'}")
+        for error in merge.get("errors", []):
+            print(f"    {error}")
+
+
+def _cmd_audit(args: argparse.Namespace) -> int:
+    if args.all_dir:
+        results = audit_directory(args.all_dir, inject_check=args.inject_check)
+        if args.json:
+            print(json.dumps(results, indent=2))
+        else:
+            print(f"audited {len(results)} package(s)")
+            for row in results:
+                _print_audit(row)
+        return 0 if all(row.get("engine2") and row.get("inject", {}).get("ok", True) for row in results) else 1
+
+    if not args.package:
+        print("bglx audit: give a package or --all DIR", file=sys.stderr)
+        return 2
+    row = audit_package(args.package, game_id=args.game_id, inject_check=args.inject_check)
+    if args.json:
+        print(json.dumps(row, indent=2))
+    else:
+        _print_audit(row)
+    return 0 if row.get("engine2") and row.get("inject", {}).get("ok", True) else 1
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = _parser()
     args = parser.parse_args(argv)
@@ -131,6 +176,8 @@ def main(argv: list[str] | None = None) -> int:
             return _cmd_list(args)
         if args.command == "eject":
             return _cmd_eject(args)
+        if args.command == "audit":
+            return _cmd_audit(args)
     except PackError as exc:
         print(f"bglx: {exc}", file=sys.stderr)
         return 2
