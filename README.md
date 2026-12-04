@@ -43,6 +43,9 @@ cd bglx
 python3 -m pip install -e .
 ```
 
+If `bglx` is not on your `PATH` after install, `python3 -m bglx ...` works the
+same way.
+
 Inject one or more scripts into a game zip:
 
 ```bash
