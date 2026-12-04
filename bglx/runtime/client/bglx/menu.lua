@@ -163,6 +163,16 @@ local function build_window()
     scale = 0.78,
   })
 
+  local runner = X.ui.button(state.panel, "run", state.width - 102, 10, 44, 32, function()
+    if type(X.open_executor) == "function" then X.open_executor() end
+  end, {
+    name = "bglx_executor_open",
+    color = { 0.82, 0.9, 1, 1 },
+    background = "0.07 0.09 0.13 0.92",
+    scale = 0.8,
+  })
+  if runner then runner.is_runner = true end
+
   local close = X.ui.button(state.panel, "x", state.width - 52, 10, 36, 32, function()
     M.close()
   end, {
