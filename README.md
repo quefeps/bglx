@@ -1,44 +1,49 @@
 # bglx
 
-**Blockman GO Lua eXecutor** — a small Lua runtime and packer for engine2 maps.
+**Blockman GO Lua eXecutor**
 
-bglx puts a normal Lua environment inside an engine2 map archive, loads your
-scripts, and gives them a stable set of bindings for keys, timers, events,
-packets, hooks and a simple panel. It does not touch the game's own Lua entry
-files, so it works whether `lua/main.lua` is source or Lua 5.3 bytecode.
+bglx is a Lua runtime and packer for Blockman GO engine2 games. It loads your
+scripts inside a game package and gives them a stable set of bindings for keys,
+timers, events, packets and the engine GUI.
+
+The core never checks for a game id. It talks to the engine2 globals (`World`,
+`Lib`, `Me`, `Player`, `GUIWindowManager`, `GUISystem`) and works across engine2
+games. The test fixtures happen to be Anime All Star (g2041) and Anime Fighting
+Simulator (g2033), but the runtime does not depend on either.
 
 Unofficial. Not affiliated with Sandboxol or Blockman GO. Use at your own risk.
 
 - Author: [quefep](https://github.com/quefeps)
 - Discord: https://discord.gg/KWumB8hkBp
-- License: MIT
+- License: MIT with attribution, see [LICENSE](LICENSE) and [NOTICE](NOTICE)
 
 ## Status
 
-This is the base layer, not a finished cheat menu.
+This is a working base layer. The packer and runtime are tested against real
+engine2 packages in a headless host. A live room test on a phone is still open,
+so treat the first install as a test install.
 
-What is in place and tested:
+Working:
 
-- plugin-mode load from `plugin/bglx/lua/main.lua` (the loader
-  `common/plugin_manager.lua` calls), plus a `lua/client/bglx/init.lua` mode
-- script loading from the injected archive
-- key binds, toggles, actions, timers, named events, hooks and lazy packet taps
-- a small panel that lists whatever scripts registered
-- a Python packer with `inject`, `verify`, `list` and `eject`
-- checksum refresh for every file bglx adds
-- offline boot tests against real **Anime All Star (g2041)** and **Anime
-  Fighting Simulator (g2033)** packages; g2041 runs in both modes, g2033 in
-  plugin mode
+- plugin mode, loaded by `common/plugin_manager.lua` before the game's
+  `lua/main.lua`
+- client mode, using the `lua/client/<name>/init.lua` slot that CeriumCore
+  demonstrated
+- script loading, keys, toggles, actions, timers, named events, method hooks
+- lazy outgoing packet taps on `Player.sendPacket`
+- a small panel built from whatever scripts registered
+- inject, verify, list and eject in the Python packer
+- checksum updates for every file bglx adds
 
-What is not:
+Not included:
 
-- no built-in ESP, fly, speed or economy features; those belong in scripts
-- no device-wide native hooking; this is Lua-side only
-- no guarantee that a modified archive is invisible to every anti-cheat build
+- no built-in gameplay cheats
+- no native or kernel hooks
+- no promise that a modified archive passes every anti-cheat build
 
 ## Install
 
-Requires Python 3.9+ and a Lua 5.3 interpreter to run the tests.
+Requires Python 3.9+.
 
 ```bash
 git clone https://github.com/quefeps/bglx
@@ -46,193 +51,182 @@ cd bglx
 python3 -m pip install -e .
 ```
 
-If `bglx` is not on your `PATH` after install, `python3 -m bglx ...` works the
-same way.
+If `bglx` is not on your `PATH`, use `python3 -m bglx` instead.
 
-Inject one or more scripts into a game zip:
+Inject one script:
 
 ```bash
-bglx inject g2041.zip -o g2041-bglx.zip --script examples/hello.lua
+bglx inject g2041.zip -o g2041-bglx.zip --script my-script.lua
 ```
 
-Copy the output over the game's archive (keep a backup of the original):
+Or inject a folder. All `*.lua` files in it are added in name order:
+
+```bash
+bglx inject g2041.zip -o g2041-bglx.zip --script premade/g2041
+```
+
+Copy the output over the game archive. Keep the original.
 
 ```
 /sdcard/Android/data/com.sandboxol.blockymods.channel.official/files/Download/SandboxOL/BlockManv2/map_temp/g2041/g2041.zip
 ```
 
 Some installs use `com.sandboxol.blockymods` without `.channel.official`. The
-folder name and the zip name must match the game id (`g2041/g2041.zip`).
+folder name and the zip name must match the game id.
 
-Enter the room again. A small `bglx` button appears. Tap it to open the panel.
-With `--no-menu` the panel is skipped and scripts still run.
+Enter the room again. A `bglx` button appears in the top right. Tap it to open
+the panel. Use `--no-menu` if you want the scripts without a visible panel.
 
-### Injection modes
+## Injection modes
 
-The default is `--mode plugin`:
+`--mode plugin` is the default. The packer writes:
 
 ```
-plugin/bglx/lua/main.lua          <- entry, loaded by common/plugin_manager.lua
-plugin/bglx/lua/client/bglx/...   <- runtime and scripts
+plugin/bglx/lua/main.lua
+plugin/bglx/lua/client/bglx/init.lua
+plugin/bglx/lua/client/bglx/core.lua
+plugin/bglx/lua/client/bglx/scripts/<name>.lua
 ```
 
-`client/loader.lua` and `common/plugin_manager.lua` in the 3.33.1 engine tree
-scan `plugin/` and load `plugin/<name>/lua/main.lua` before the game's own
-`lua/main.lua`. That is the path this mode uses. The server scans the same
-directory, so the entry returns immediately when `World.isClient` is false.
+`common/plugin_manager.lua` in the engine tree scans `plugin/` and loads
+`plugin/<name>/lua/main.lua` before it loads the game's `lua/main.lua`. The
+server runs the same scan, so the entry returns immediately when
+`World.isClient` is false.
 
-`--mode client` writes the older CeriumCore-shaped layout instead:
+`--mode client` writes the older layout:
 
 ```
 lua/client/bglx/init.lua
 lua/client/bglx/...
 ```
 
-Use it when a map package is known to load `lua/client/<name>/init.lua`. Both
-modes are covered by the g2041 test; plugin mode is the default because the
-engine source actually calls it.
+This exists for map packages that load `lua/client/<name>/init.lua`. Plugin mode
+is the default because it follows the engine source.
+
+Neither mode edits `lua/main.lua` or `lua/script_client/main.lua`. That matters
+when the entries are Lua 5.3 bytecode.
 
 ## Writing a script
 
-A script is a normal Lua file. The global `bglx` is already there when it loads.
+A script is a normal Lua file. The global `bglx` exists before it runs.
 
 ```lua
--- run after World/Lib/Me exist
 bglx.ready(function()
   bglx.log("loaded on %s", bglx.game)
 end)
 
--- a toggle is added to the panel and bound to a key
 bglx.toggle("key.f1", "Fly", function(on)
-  -- your game call here
+  -- game call here
 end)
 
--- a one-shot action
 bglx.action("key.f2", "Heal", function()
   bglx.send({ pid = "SomePacket" })
 end)
 
--- a repeating timer, in milliseconds
-local timer = bglx.every(1000, function()
+local tick = bglx.every(1000, function()
   bglx.log("tick")
 end)
 ```
 
-Put the file somewhere and pass it with `--script`. A directory is also
-accepted; all `*.lua` files in it are added in name order.
+Engine2 puts a strict metatable on `_G`. Assigning a new global from a script
+throws. Use locals. If you really need a global, use `rawset(_G, "name", value)`.
 
-```bash
-bglx inject g2041.zip -o g2041-bglx.zip --script my-scripts/
+The API is documented in [docs/API.md](docs/API.md). The short version:
+
+| Call | Purpose |
+|---|---|
+| `bglx.ready(fn)` | run when `World`, `Lib`, `Me` and `Me.sendPacket` exist |
+| `bglx.after(ms, fn)` / `bglx.every(ms, fn)` | timers with real cancellation |
+| `bglx.key(name, fn)` | raw key bind |
+| `bglx.toggle(name, label, fn, opts)` | state, key bind and panel row |
+| `bglx.action(name, label, fn, opts)` | action row and optional key bind |
+| `bglx.on(name, fn)` / `bglx.emit(name, ...)` | named events |
+| `bglx.hook(table, "method", fn)` | wrap a method, with `restore()` |
+| `bglx.on_send(fn)` | tap outgoing packets while the listener exists |
+| `bglx.send(packet, resp)` | guarded `Me:sendPacket` |
+| `bglx.script(source, name)` | compile and run a chunk now |
+| `bglx.log(...)` | quiet in-memory log |
+
+## Premade scripts
+
+The core stays engine2-wide. Game-specific scripts go in `premade/<game>/`.
+That folder is optional. Nothing in the runtime reads it.
+
+```
+premade/
+  README.md
+  template/
+    init.lua
 ```
 
-Re-injecting over an already patched archive replaces the old bglx tree. Add
-`--force` when the input already contains bglx.
+Copy `premade/template` to `premade/g2041` or another game id, then inject the
+folder:
 
-## API
+```bash
+bglx inject g2041.zip -o g2041-bglx.zip --script premade/g2041
+```
 
-| Call | What it does |
-|---|---|
-| `bglx.ready(fn)` | run when `World`, `Lib` and `Me` exist |
-| `bglx.ui_ready(fn)` | run when the GUI root exists |
-| `bglx.after(ms, fn)` | one-shot timer; returns a handle with `cancel()` |
-| `bglx.every(ms, fn)` | repeating timer; returns a handle with `cancel()` |
-| `bglx.key("key.f1", fn)` | raw key bind |
-| `bglx.toggle(key, label, fn, opts)` | on/off state, key bind and panel row |
-| `bglx.action(key, label, fn, opts)` | button/action row and optional key bind |
-| `bglx.on(name, fn)` / `bglx.emit(name, ...)` | named events |
-| `bglx.bind(name, fn)` | alias for `bglx.on` |
-| `bglx.hook(table, "method", fn)` | wrap a method; handle has `restore()` |
-| `bglx.on_send(fn)` / `bglx.on_send("pid", fn)` | outgoing packet tap |
-| `bglx.send(packet, resp)` | `Me:sendPacket(packet, resp)` with the usual guards |
-| `bglx.script(source, name)` | compile and run a chunk now |
-| `bglx.log(...)`, `bglx.warn(...)`, `bglx.error(...)` | quiet in-memory log |
-| `bglx.log.recent(n)` | read the last n lines |
-| `bglx.log.dump(path)` | write the buffer to a file, on demand |
-
-Full signatures are in [`docs/API.md`](docs/API.md).
+Keep game-specific ids, packet names and GUI asset paths in `premade/<game>/`.
+Do not put them in `core.lua`.
 
 ## What it touches
 
-For a normal boot with no packet scripts:
+With no packet scripts:
 
 - no edits to `lua/main.lua` or `lua/script_client/main.lua`
-- no custom `package.path`, no `io.open` replacement, no native modules
-- no logcat or `print` output (`--verbose` changes that)
-- no `Me.sendPacket` wrapper until a script calls `bglx.on_send`
-- `checksums.md5` entries are added for every new file
+- no `package.path` changes in plugin mode
+- no `io.open` replacement
+- no logcat output and no `print` output
+- no `Player.sendPacket` wrapper
+- checksum entries for every added file
 
-The panel is created through the same GUI API the game uses. The `plugin/`
-manager prints one `load lua file success! plugin.bglx.lua.main` line, which is
-the same line it prints for every plugin it loads. The directory name is the
-obvious signature: `plugin/bglx/` (or `lua/client/bglx/` in client mode).
-
-## Anti-cheat notes
-
-This is a Lua-side loader, not a kernel bypass.
-
-What helps:
-
-- entry files stay byte-identical, so entry-hash checks don't see a change
-- checksums are kept consistent
-- the loader is quiet by default
-- packet hooks are installed lazily and removed when the last listener leaves
-- no native globals are added and no engine module is monkey-patched
-
-What still exists:
-
-- a modified zip contains extra entries; a check that hashes the whole archive
-  would notice
-- a client that inspects `_G.bglx` or script source will see it
-- behaviour is still server-visible: impossible movement, packets at 50 Hz or
-  currencies that do not match the real balance are not hidden by bglx
-- screenshots see the panel
-
-Keep scripts subtle and use the smallest feature set that does the job. The
-longer version is in [`docs/DETECTION.md`](docs/DETECTION.md).
-
-## Engine2 notes
-
-`docs/ENGINE2-NOTES.md` collects the parts that vary between games: GUI widget
-names, timer APIs, key subscription, packet shape and the auto-load path. The
-code that is allowed to care is `runtime/client/bglx/compat.lua` and
-`runtime/client/bglx/ui.lua`.
-
-## Layout
-
-```
-bglx/                    Python packer
-bglx/runtime/client/     Lua files copied into the game zip
-examples/                engine-agnostic script examples
-tests/                   Python tests + g2041 headless host + Lua tests
-docs/                    API, engine notes, detection notes
-```
+Plugin mode adds one line to the engine log because
+`common/plugin_manager.lua` prints a line for each plugin it loads.
 
 ## Tests
 
 ```bash
-# full suite (uses the g2041 package from the sibling workspace when present)
 BGLX_LUA=/path/to/lua5.3 python3 -m unittest discover -s tests -v
+```
 
-# just the Lua runtime
+The suite covers:
+
+- packer inject, verify, list, eject and re-inject
+- plugin and client layouts on a real g2041 package
+- plugin layout on a real g2033 package
+- a headless g2041 host with the engine2 strict `_G`
+- keys, timers, packet taps, hooks, events and the panel
+
+You can run the Lua part alone:
+
+```bash
 /path/to/lua5.3 tests/test_runtime.lua .
 ```
 
-The g2041 test injects into a copy of the real `g2041-gold-full.zip`, extracts
-the Lua tree, boots it against `tests/host_g2041.lua`, and runs the bundled
-scripts. It also checks that `lua/main.lua`, `lua/script_client/main.lua` and
-`setting.json` are byte-for-byte unchanged.
+## Layout
+
+```
+bglx/                  Python packer
+bglx/runtime/client/   Lua runtime copied into the game zip
+premade/               optional game-specific scripts
+examples/              small engine2-wide examples
+tests/                 Python tests, Lua tests, g2041 host
+docs/                  API, engine notes, detection notes
+```
 
 ## Credits
 
-- [CeriumCore](https://github.com/LuniEclipse/CeriumCore) proved the engine2
-  `lua/client/<name>/init.lua` slot is loadable and set the shape for a
-  Lua-side core; that is the `client` mode here.
-- The decompiled 3.33.1 engine tree (`common/plugin_manager.lua`,
-  `client/loader.lua`, `common/preload.lua`) supplied the plugin load order,
-  the strict `_G` metatable, `World.Timer` cancellation and the `Player:sendPacket`
-  shape. That is why plugin mode is the default.
-- The g2041/g2033/g2038/g2049/g2052/g2066 notes in this workspace supplied the
-  real API names and the packet/handler examples.
+CeriumCore by LuniEclipse showed that the `lua/client/<name>/init.lua` slot is
+usable on engine2. The `client` mode follows that idea. No CeriumCore code is
+included.
 
-If bglx saves you time, the Discord is the best place to say so or report what
-broke: https://discord.gg/KWumB8hkBp
+The engine2 plugin load order, strict `_G`, timer signatures and packet shape
+come from the decompiled 3.33.1 engine tree in the local research workspace.
+The runtime and packer are written for this project.
+
+## License and attribution
+
+MIT. You can use, modify and redistribute bglx, including commercially. Any
+redistribution or derivative must keep the copyright notice and the MIT
+permission notice, and must credit quefep as the original author. See
+[LICENSE](LICENSE) and [NOTICE](NOTICE).

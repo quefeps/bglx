@@ -1,7 +1,7 @@
 -- Engine2 GUI helpers.
 --
--- Engine2 builds are not identical. g2041 has CreateGUIWindow1("Frame"/"Text"),
--- g2038 wants "Layout"/"StaticText". Everything here tries the known names in
+-- Engine2 builds are not identical. Older packs create "Frame"/"Text"; newer
+-- ones use "Layout"/"StaticText". Everything here tries the known names in
 -- order and then quietly gives up. A missing widget is never allowed to take
 -- the game down with it.
 

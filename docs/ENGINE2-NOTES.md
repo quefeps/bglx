@@ -3,8 +3,8 @@
 This file is the map for the bits that change from game to game. The code that
 is allowed to care is:
 
-- `bglx/runtime/client/bglx/compat.lua` — readiness, keys, timers, packets, log
-- `bglx/runtime/client/bglx/ui.lua` — widget type names and images
+- `bglx/runtime/client/bglx/compat.lua`: readiness, keys, timers, packets, log
+- `bglx/runtime/client/bglx/ui.lua`: widget type names and images
 
 Everything else should stay engine-agnostic.
 
@@ -123,7 +123,7 @@ milliseconds with `frames = ms / 50`.
 `timer:scheduleTimer(fn, ms, -1)` for repeating timers. Not every build exposes
 it; the fallback path is tested.
 
-## g2041 (Anime All Star) — current test target
+## g2041 (Anime All Star), current test target
 
 - Game id: `g2041`
 - Test package: `BlockmanGO-App-Vault/engine2-g2041-gold/g2041-gold-full.zip`
@@ -147,7 +147,7 @@ general fake engine; when g2041 changes, change the host with it.
   `modules/*/server`.
 - `lua/client/*` is the bglx slot, not a game module.
 - g2052's CEGUI touch routing did not deliver clicks to programmatic windows in
-  the earlier GK experiments. If the panel is visible but dead, keep a keybind
+  the earlier packet and UI experiments in this workspace. If the panel is visible but dead, keep a keybind
   fallback; the runtime already gives every toggle/action a key when one is
   supplied.
 
@@ -176,10 +176,13 @@ general fake engine; when g2041 changes, change the host with it.
 
 ## What to change for a new game
 
-1. Run `bglx inject` on the package and confirm `lua/client/bglx/init.lua`
-   appears and `lua/main.lua` is unchanged.
+1. Run `bglx inject` on the package and confirm
+   `plugin/bglx/lua/main.lua` and
+   `plugin/bglx/lua/client/bglx/init.lua` appear, and `lua/main.lua` is
+   unchanged.
 2. Boot once. If the panel does not appear:
-   - check `lua/client/bglx/init.lua` is actually in the zip;
+   - check `plugin/bglx/lua/main.lua` is actually in the zip and the game has a
+     `plugin/` directory (the manager scans it);
    - check whether the game exposes `GUISystem.instance:GetRootWindow()`;
    - add the game's widget type names to `ui.make` calls.
 3. If keys do nothing:

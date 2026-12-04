@@ -30,8 +30,10 @@ The g2041 test expects the sibling workspace:
 ../BlockmanGO-App-Vault/engine2-g2041-gold/g2041-gold-full.zip
 ```
 
-Set `BGLX_G2041` to another copy if yours is elsewhere. The test is skipped when
-the file is missing, so a clean clone still runs the packer and Lua tests.
+Set `BGLX_G2041` to another copy if yours is elsewhere. The g2033 test uses
+`../BlockmanGO-App-Vault/engine2-g2033-hack/g2033_hack.zip` and `BGLX_G2033`.
+Both tests are skipped when the files are missing, so a clean clone still runs
+the packer and Lua tests.
 
 The Lua-only test is:
 

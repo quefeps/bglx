@@ -16,4 +16,6 @@ First base layer.
 - default panel driven by the toggle/action registries
 - Python packer: `inject`, `verify`, `list`, `eject`, `--mode plugin|client`
 - checksum refresh for added files
-- tests against a real g2041 package in both modes, with a strict-`_G` host
+- `premade/` for optional game-specific scripts; the core never reads it
+- tests against real g2041 and g2033 packages, plus a strict-`_G` host
+- MIT license with an explicit attribution notice

@@ -136,6 +136,20 @@ class PackTests(unittest.TestCase):
             info = list_info(client.output)
             self.assertEqual(info["mode"], "client")
 
+    def test_premade_template_folder(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_path = Path(tmp)
+            source = tmp_path / "g2052.zip"
+            make_package(source)
+            result = inject(
+                source,
+                tmp_path / "premade.zip",
+                scripts=[REPO / "premade" / "template"],
+            )
+            self.assertEqual(result.scripts, ["init"])
+            errors, _ = verify(result.output)
+            self.assertEqual(errors, [])
+
     def test_rejects_non_engine2(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / "plain.zip"
