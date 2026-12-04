@@ -106,6 +106,9 @@ is the default because it follows the engine source.
 Neither mode edits `lua/main.lua` or `lua/script_client/main.lua`. That matters
 when the entries are Lua 5.3 bytecode.
 
+The full loader chain, source references and failure points are in
+[docs/INJECTION.md](docs/INJECTION.md).
+
 ## Writing a script
 
 A script is a normal Lua file. The global `bglx` exists before it runs.
@@ -175,6 +178,21 @@ bglx inject g2041.zip -o g2041-bglx.zip --script premade/g2041
 
 Keep game-specific ids, packet names and GUI asset paths in `premade/<game>/`.
 Do not put them in `core.lua`.
+
+## Engine2 coverage
+
+The local corpus has 31 engine2 packs across five loading models: BTS-only,
+hybrid, module-based, Lua-first and minimal. All 31 pass the structural audit
+and a temporary plugin injection in `docs/COMPATIBILITY.md`.
+
+```bash
+bglx audit --all ../engine2-packs-work/zips --inject-check
+```
+
+The runtime also carries a small profile table for those packs. It is exposed as
+`bglx.profile` and `bglx.profiles`. The core does not require a profile entry to
+work. Profiles are for diagnostics and for scripts that need to know whether the
+game is module-based, BTS-only or Lua-first.
 
 ## What it touches
 
