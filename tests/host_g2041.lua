@@ -16,12 +16,20 @@ local keys = {}
 
 local function add_timer(ms, fn)
   next_id = next_id + 1
+  local id = next_id
   queue[#queue + 1] = {
-    id = next_id,
+    id = id,
     at = clock + math.max(1, ms),
     fn = fn,
   }
-  return next_id
+  return function()
+    for index, timer in ipairs(queue) do
+      if timer.id == id then
+        table.remove(queue, index)
+        return
+      end
+    end
+  end
 end
 
 local function widget(kind, name)
@@ -74,7 +82,8 @@ local function widget(kind, name)
   return w
 end
 
-function M.install()
+function M.install(opts)
+  opts = opts or {}
   clock = 0
   queue = {}
   widgets = {}
@@ -124,13 +133,15 @@ function M.install()
     },
   }
 
-  _G.Me = {
-    sendPacket = function(self, packet)
-      M.sent[#M.sent + 1] = packet
-      return true
-    end,
+  _G.Player = {}
+  function Player:sendPacket(packet, _resp)
+    M.sent[#M.sent + 1] = packet
+    return true
+  end
+
+  _G.Me = setmetatable({
     data = function() return {} end,
-  }
+  }, { __index = Player })
 
   _G.Lib = {
     log = function(_line) M.lib_logs = M.lib_logs + 1 end,
@@ -144,6 +155,19 @@ function M.install()
     end,
   }
 
+  if opts.strict then
+    -- engine2's common/preload.lua does this. Anything that declares a new
+    -- global has to use rawset (or Lib.declare).
+    setmetatable(_G, {
+      __index = function(_, name)
+        error('GET_GLOBAL!!! ' .. tostring(name), 2)
+      end,
+      __newindex = function(_, name)
+        error('SET_GLOBAL!!! ' .. tostring(name), 2)
+      end,
+    })
+  end
+
   return M
 end
 
@@ -153,8 +177,7 @@ function M.press(key)
   for _, fn in ipairs(list) do pcall(fn) end
 end
 
-function M.click(name)
-  local w = widgets[name]
+local function click_widget(w)
   if not w then return false end
   -- Buttons get both ButtonClick and WindowClick in engine2. Match that, but
   -- let the loader's own debounce suppress the duplicate.
@@ -162,6 +185,14 @@ function M.click(name)
     for _, fn in ipairs(w.handlers[event] or {}) do pcall(fn) end
   end
   return true
+end
+
+function M.click(name)
+  return click_widget(widgets[name])
+end
+
+function M.click_widget(w)
+  return click_widget(w)
 end
 
 function M.advance(ms)
