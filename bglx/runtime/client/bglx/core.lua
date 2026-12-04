@@ -27,6 +27,11 @@ if ok_build and type(generated) == "table" then
   for key, value in pairs(generated) do build[key] = value end
 end
 
+local ok_profiles, profiles = pcall(require, "client.bglx.profiles")
+if not ok_profiles or type(profiles) ~= "table" then
+  profiles = {}
+end
+
 log.set_verbose(build.verbose)
 events.on_error = function(message) log.error(message) end
 compat.on_error = function(err) log.error("timer error: %s", tostring(err)) end
@@ -35,6 +40,13 @@ local x = {
   name = "bglx",
   version = tostring(build.version),
   game = tostring(build.game),
+  profile = profiles[tostring(build.game)] or {
+    title = tostring(build.game),
+    archetype = "unknown",
+    entry = "unknown",
+    flags = {},
+  },
+  profiles = profiles,
   author = "quefep",
   discord = "https://discord.gg/KWumB8hkBp",
   build = build,
@@ -487,6 +499,8 @@ function x.diagnostics()
     ready = ready,
     ui_ready = ui_ready,
     scripts_loaded = scripts_loaded,
+    game = x.game,
+    archetype = x.profile and x.profile.archetype or "unknown",
     toggles = #x.toggles,
     actions = #x.actions,
     send_listeners = #send_state.listeners,
