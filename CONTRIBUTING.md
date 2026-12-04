@@ -8,7 +8,10 @@ belong in scripts or in `runtime/client/bglx/compat.lua`, not in `core.lua`.
 ## Ground rules
 
 - Lua 5.3 only. No `goto`, no Lua 5.4 syntax, no external Lua modules.
-- Do not edit `lua/main.lua` in the packer. The auto-load path is the point.
+- Do not edit `lua/main.lua` in the packer. The plugin/client load path is the
+  point.
+- Remember engine2's strict `_G`: new globals need `rawset` (the only one bglx
+  adds is `bglx` itself).
 - Any new file added to the zip must get a checksums entry.
 - Engine calls go through `pcall` or a small helper. A missing method should
   degrade, not crash the room.

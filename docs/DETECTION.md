@@ -12,6 +12,8 @@ build can see without doing something exotic.
   existing game entries are left alone.
 - **No global engine patches.** bglx does not replace `io.open`, `require`,
   `package.path` or any native module. `compat.lua` calls what is already there.
+- **Strict `_G` safe.** The only new global is `bglx`, created with `rawset`
+  because engine2's `common/preload.lua` makes ordinary global writes throw.
 - **Quiet output.** A normal boot writes only to an in-memory buffer. There is no
   `print` and no `Lib.log` line unless `--verbose` is used.
 - **Lazy packet hook.** `Me.sendPacket` is untouched until a script calls
@@ -21,8 +23,12 @@ build can see without doing something exotic.
 
 ## What is still visible
 
-- The archive contains `lua/client/bglx/...`. Any check that lists entries,
-  hashes the whole zip, or compares against a server manifest will see them.
+- The archive contains `plugin/bglx/...` (default) or `lua/client/bglx/...`.
+  Any check that lists entries, hashes the whole zip, or compares against a
+  server manifest will see them.
+- `common/plugin_manager.lua` prints `load lua file success! plugin.bglx.lua.main`
+  when plugin mode loads. It prints that for every plugin, but the name is
+  still in the line.
 - `_G.bglx` exists once the loader is running. A script can hide it with a
   metatable, but that is a compatibility trade-off; the current base keeps it
   simple.

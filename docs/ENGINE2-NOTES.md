@@ -37,24 +37,70 @@ the archive. bglx adds/replaces entries for its own files and leaves game
 entries alone. The engine does not appear to enforce it at runtime, but keeping
 it correct is cheap and avoids the obvious inconsistency.
 
-## The auto-load path
+## Injection paths
+
+There are two layouts, and they are not equally well evidenced.
+
+### plugin mode (default)
+
+`client/main.lua` ends with:
+
+```lua
+local pluginManager = require("common.plugin_manager")
+pluginManager:loadGamePlugins()
+```
+
+and `common/plugin_manager.lua` does:
+
+```lua
+for pluginName, _ in Lib.dir("plugin", "directory") do
+  loadPlugin(pluginName, gamePath .. "?.lua")
+end
+_loadLua("lua/main", gamePath .. "?.lua")
+```
+
+`loadPlugin` loads `plugin/<name>/lua/main.lua` in an environment whose
+`__index` is `_G` and whose `require` is prefixed with `plugin.<name>.lua.`.
+The server calls the same function. That is why bglx's default layout is:
+
+```
+plugin/bglx/lua/main.lua
+plugin/bglx/lua/client/bglx/init.lua
+plugin/bglx/lua/client/bglx/core.lua
+plugin/bglx/lua/client/bglx/scripts/<name>.lua
+```
+
+and why the entry starts with `if World ~= nil and World.isClient == false then
+return nil end`.
+
+The plugin environment is **not** strict, but `_G` is. New globals still need
+`rawset(_G, ...)`; the runtime does that once for `bglx` and nothing else.
+
+### client mode
 
 CeriumCore ships `lua/client/ui/init.lua` inside an engine2 map and it runs
-without a `require` from `lua/main.lua`. bglx uses the same slot:
+without a `require` from `lua/main.lua`. bglx supports the same slot:
 
 ```
 lua/client/bglx/init.lua
+lua/client/bglx/...
 ```
 
-Inside the package the module name is `client.bglx.init`, and submodules resolve
-as `client.bglx.core`, `client.bglx.scripts.<name>`, etc. The engine maps module
-dots to `lua/` paths (`script_client.main` -> `lua/script_client/main.lua`), so
-this is consistent with the rest of the package.
+This is `--mode client`. The 3.33.1 engine Lua tree does not contain an obvious
+generic `lua/client` scanner, so treat this mode as "works on packs that load
+it" (CeriumCore is the live evidence). Plugin mode is the safe default.
 
-If a game ever stops auto-loading `lua/client/*/init.lua`, the fallback is to
-append `pcall(require, "client.bglx.init")` to `lua/main.lua` after its normal
-requires. That requires recompiling bytecode entry files, which is why it is not
-the default.
+### Strict `_G`
+
+`common/preload.lua` ends with a metatable that errors on any undeclared global
+read or write. `rawset(_G, "bglx", x)` is deliberate. Scripts loaded by bglx
+should use locals, or `rawset` if they really need a global. The plugin entry
+runs inside the plugin env, so its own locals are isolated.
+
+### Entry files
+
+Neither mode edits `lua/main.lua` or `lua/script_client/main.lua`. That is why
+bytecode entry files are not a problem.
 
 ## Known build differences
 
@@ -64,9 +110,10 @@ the default.
 | Text type | `Text` | `StaticText` | `ui.make({"StaticText","Text"})` |
 | Button image | `set:new_gui_material.json image:player_list_bg` | `set:pokemonMain.json image:btn_9_greenbtn` | caller passes `opts.image`; default is engine skin |
 | Click | `subscribe(UIEvent.EventButtonClick, fn)` | `registerEvent("ButtonClick", fn)` | `ui.on_click` binds both, debounced |
-| Timer | `World.Timer(frames, fn)` / `LuaTimer` | same family | `compat.timer` prefers `LuaTimer`, then `World.Timer`, then `World.LightTimer` |
-| Key | `Lib.subscribeKeyDownEvent(name, fn)` | same | `compat.on_key` |
-| Packet | `Me:sendPacket(pkt)` | same | `compat.send_packet` |
+| Timer | `World.Timer(frames, fn)` / `LuaTimer` | same family | `compat.timer` prefers `LuaTimer`, then `World.Timer`, then `World.LightTimer`; all three return real cancels |
+| Key | `Lib.subscribeKeyDownEvent(name, fn)` | same | `compat.on_key`, including the returned unbind function |
+| Packet | `Player:sendPacket(pkt, resp)` | same | hooks `Player.sendPacket` (survives `Me` replacement), falls back to `Me` |
+| Globals | strict `_G` metatable | same | `rawset(_G, "bglx", x)`; no other globals |
 
 `World.Timer` units are frames at roughly 50 ms, not milliseconds. `g2041` uses
 `World.Timer(20, fn)` as a one-second timer. `compat.timer` converts
@@ -147,8 +194,9 @@ general fake engine; when g2041 changes, change the host with it.
 ## Not settled yet
 
 - Whether every engine2 game auto-loads `lua/client/<name>/init.lua` or only the
-  map packs that use the editor loader.
+  map packs that use the editor loader. Plugin mode avoids this question.
 - Whether any build checks the whole archive hash rather than `checksums.md5`.
-- Whether `Me` survives respawns as the same table. If it does not, packet taps
-  installed on the old `Me` disappear; a re-install on `ready` would be needed.
+- Whether `Me` survives respawns as the same table. The packet hook now sits on
+  `Player.sendPacket`, so a new `Me` should still inherit it; a live respawn
+  test is still useful.
 - The real g2041 in-game smoke test (panel render, key delivery, logcat).

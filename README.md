@@ -19,13 +19,15 @@ This is the base layer, not a finished cheat menu.
 
 What is in place and tested:
 
-- engine2 auto-load from `lua/client/bglx/init.lua`
+- plugin-mode load from `plugin/bglx/lua/main.lua` (the loader
+  `common/plugin_manager.lua` calls), plus a `lua/client/bglx/init.lua` mode
 - script loading from the injected archive
 - key binds, toggles, actions, timers, named events, hooks and lazy packet taps
 - a small panel that lists whatever scripts registered
 - a Python packer with `inject`, `verify`, `list` and `eject`
 - checksum refresh for every file bglx adds
-- offline boot test against the real **Anime All Star (g2041)** package
+- offline boot test against the real **Anime All Star (g2041)** package, in both
+  modes
 
 What is not:
 
@@ -63,6 +65,31 @@ folder name and the zip name must match the game id (`g2041/g2041.zip`).
 
 Enter the room again. A small `bglx` button appears. Tap it to open the panel.
 With `--no-menu` the panel is skipped and scripts still run.
+
+### Injection modes
+
+The default is `--mode plugin`:
+
+```
+plugin/bglx/lua/main.lua          <- entry, loaded by common/plugin_manager.lua
+plugin/bglx/lua/client/bglx/...   <- runtime and scripts
+```
+
+`client/loader.lua` and `common/plugin_manager.lua` in the 3.33.1 engine tree
+scan `plugin/` and load `plugin/<name>/lua/main.lua` before the game's own
+`lua/main.lua`. That is the path this mode uses. The server scans the same
+directory, so the entry returns immediately when `World.isClient` is false.
+
+`--mode client` writes the older CeriumCore-shaped layout instead:
+
+```
+lua/client/bglx/init.lua
+lua/client/bglx/...
+```
+
+Use it when a map package is known to load `lua/client/<name>/init.lua`. Both
+modes are covered by the g2041 test; plugin mode is the default because the
+engine source actually calls it.
 
 ## Writing a script
 
@@ -115,7 +142,7 @@ Re-injecting over an already patched archive replaces the old bglx tree. Add
 | `bglx.bind(name, fn)` | alias for `bglx.on` |
 | `bglx.hook(table, "method", fn)` | wrap a method; handle has `restore()` |
 | `bglx.on_send(fn)` / `bglx.on_send("pid", fn)` | outgoing packet tap |
-| `bglx.send(packet)` | `Me:sendPacket(packet)` with the usual guards |
+| `bglx.send(packet, resp)` | `Me:sendPacket(packet, resp)` with the usual guards |
 | `bglx.script(source, name)` | compile and run a chunk now |
 | `bglx.log(...)`, `bglx.warn(...)`, `bglx.error(...)` | quiet in-memory log |
 | `bglx.log.recent(n)` | read the last n lines |
@@ -133,8 +160,10 @@ For a normal boot with no packet scripts:
 - no `Me.sendPacket` wrapper until a script calls `bglx.on_send`
 - `checksums.md5` entries are added for every new file
 
-The panel is created through the same GUI API the game uses. The file names are
-the only obvious signature: `lua/client/bglx/`.
+The panel is created through the same GUI API the game uses. The `plugin/`
+manager prints one `load lua file success! plugin.bglx.lua.main` line, which is
+the same line it prints for every plugin it loads. The directory name is the
+obvious signature: `plugin/bglx/` (or `lua/client/bglx/` in client mode).
 
 ## Anti-cheat notes
 
@@ -195,8 +224,12 @@ scripts. It also checks that `lua/main.lua`, `lua/script_client/main.lua` and
 ## Credits
 
 - [CeriumCore](https://github.com/LuniEclipse/CeriumCore) proved the engine2
-  `lua/client/<name>/init.lua` path is loadable and set the shape for a
-  Lua-side core.
+  `lua/client/<name>/init.lua` slot is loadable and set the shape for a
+  Lua-side core; that is the `client` mode here.
+- The decompiled 3.33.1 engine tree (`common/plugin_manager.lua`,
+  `client/loader.lua`, `common/preload.lua`) supplied the plugin load order,
+  the strict `_G` metatable, `World.Timer` cancellation and the `Player:sendPacket`
+  shape. That is why plugin mode is the default.
 - The g2041/g2033/g2038/g2049/g2052/g2066 notes in this workspace supplied the
   real API names and the packet/handler examples.
 
