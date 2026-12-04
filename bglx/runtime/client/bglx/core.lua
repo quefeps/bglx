@@ -29,6 +29,7 @@ end
 
 log.set_verbose(build.verbose)
 events.on_error = function(message) log.error(message) end
+compat.on_error = function(err) log.error("timer error: %s", tostring(err)) end
 
 local x = {
   name = "bglx",
@@ -57,7 +58,11 @@ x.dump_logs = log.dump
 
 -- Global name used by scripts. There is exactly one loader instance; a second
 -- require of init.lua returns this table instead of booting again.
-_G.bglx = x
+--
+-- engine2 sets a strict metatable on _G (common/preload.lua) where __newindex
+-- throws on an undeclared global. rawset is the sanctioned escape hatch and is
+-- also what Lib.declare uses internally.
+rawset(_G, "bglx", x)
 
 local ready = false
 local ui_ready = false
@@ -221,12 +226,21 @@ function x.key(key, fn)
   end
   local function subscribe()
     if not handle.active then return end
-    if not compat.on_key(key, invoke) then
+    local ok, unbind = compat.on_key(key, invoke)
+    if not ok then
       log.warn("could not bind key %s", key)
+    else
+      handle.unbind = unbind
     end
   end
   x.ready(subscribe)
-  function handle.off() handle.active = false end
+  function handle.off()
+    handle.active = false
+    if handle.unbind then
+      pcall(handle.unbind)
+      handle.unbind = nil
+    end
+  end
   return handle
 end
 
@@ -311,6 +325,9 @@ function x.hook(target, key, wrapper)
   local original = target[key]
   if type(original) ~= "function" then return nil end
 
+  local had_own = false
+  pcall(function() had_own = rawget(target, key) ~= nil end)
+
   local wrapped
   wrapped = function(...)
     return wrapper(original, ...)
@@ -324,7 +341,14 @@ function x.hook(target, key, wrapper)
     if not handle.active then return end
     handle.active = false
     pcall(function()
-      if target[key] == wrapped then target[key] = original end
+      if target[key] ~= wrapped then return end
+      -- If the method came from a prototype, remove the instance copy instead
+      -- of pinning the prototype function onto the instance.
+      if had_own then
+        target[key] = original
+      else
+        target[key] = nil
+      end
     end)
   end
   return handle
@@ -334,64 +358,92 @@ end
 
 local send_state = {
   listeners = {},
-  original = nil,
-  wrapped = nil,
+  targets = {},
   installed = false,
 }
 
-local function notify_send(packet)
+local function notify_send(packet, resp)
   for _, entry in ipairs(send_state.listeners) do
     local matches = entry.pid == nil or compat.packet_id(packet) == entry.pid
     if matches then
-      local ok, err = pcall(entry.fn, packet)
+      local ok, err = pcall(entry.fn, packet, resp)
       if not ok then log.error("send listener failed: %s", tostring(err)) end
     end
   end
 end
 
+-- The client Player class is the stable place to hook: Me can be replaced on
+-- map load, but a new Me still inherits Player.sendPacket. If the build gives
+-- Me its own method, hook that as well.
+local function send_targets()
+  local out = {}
+  local seen = {}
+  local function add(target)
+    if target == nil then return end
+    local fn = target.sendPacket
+    if type(fn) ~= "function" then return end
+    if seen[target] then return end
+    seen[target] = true
+    out[#out + 1] = { target = target, original = fn }
+  end
+
+  add(Player)
+  local player = Me
+  if player ~= nil then
+    if Player == nil or player.sendPacket ~= Player.sendPacket then
+      add(player)
+    end
+  end
+  return out
+end
+
 local function install_send_hook()
   if send_state.installed then return end
   if #send_state.listeners == 0 then return end
-  local player = Me
-  if player == nil then return end
-  local original = player.sendPacket
-  if type(original) ~= "function" then return end
 
-  local wrapped
-  wrapped = function(self, packet)
-    -- Listeners run before the engine sees the packet so they can edit it.
-    notify_send(packet)
-    return original(self, packet)
+  for _, entry in ipairs(send_targets()) do
+    local original = entry.original
+    local wrapped
+    wrapped = function(self, packet, resp)
+      -- Listeners run before the engine sees the packet so they can edit it.
+      notify_send(packet, resp)
+      return original(self, packet, resp)
+    end
+    local ok = pcall(function() entry.target.sendPacket = wrapped end)
+    if ok then
+      send_state.targets[#send_state.targets + 1] = {
+        target = entry.target,
+        original = original,
+        wrapped = wrapped,
+      }
+    else
+      log.warn("sendPacket is not writable on %s", tostring(entry.target))
+    end
   end
 
-  local ok = pcall(function() player.sendPacket = wrapped end)
-  if not ok then
-    log.warn("sendPacket is not writable; packet taps disabled")
-    return
+  send_state.installed = #send_state.targets > 0
+  if not send_state.installed then
+    log.warn("no sendPacket target; packet taps disabled")
   end
-  send_state.original = original
-  send_state.wrapped = wrapped
-  send_state.installed = true
 end
 
 local function uninstall_send_hook()
   if not send_state.installed then return end
-  local player = Me
-  if player ~= nil then
+  for _, entry in ipairs(send_state.targets) do
     pcall(function()
-      if player.sendPacket == send_state.wrapped then
-        player.sendPacket = send_state.original
+      if entry.target.sendPacket == entry.wrapped then
+        entry.target.sendPacket = entry.original
       end
     end)
   end
+  send_state.targets = {}
   send_state.installed = false
-  send_state.original = nil
-  send_state.wrapped = nil
 end
 
 -- bglx.on_send(fn) or bglx.on_send("pid", fn)
 -- The hook is installed only while at least one listener exists. Removing the
--- last listener puts Me.sendPacket back exactly where it was.
+-- last listener puts Player.sendPacket / Me.sendPacket back exactly where it
+-- was.
 function x.on_send(filter, fn)
   if type(filter) == "function" then
     fn = filter
@@ -421,8 +473,8 @@ end
 
 x.on_packet = x.on_send
 
-function x.send(packet)
-  return compat.send_packet(packet)
+function x.send(packet, resp)
+  return compat.send_packet(packet, resp)
 end
 
 -- ------------------------------------------------------------------ accessors
@@ -439,6 +491,7 @@ function x.diagnostics()
     actions = #x.actions,
     send_listeners = #send_state.listeners,
     send_hooked = send_state.installed,
+    send_targets = #send_state.targets,
     log = log.counts(),
   }
 end

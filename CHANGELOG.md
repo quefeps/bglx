@@ -4,11 +4,16 @@
 
 First base layer.
 
-- Lua runtime loaded from `lua/client/bglx/init.lua` on engine2
+- plugin-mode runtime loaded from `plugin/bglx/lua/main.lua` by
+  `common/plugin_manager.lua`
+- client-mode runtime loaded from `lua/client/bglx/init.lua`
+- engine2 strict `_G` support (`rawset` for the one new global)
 - keys, toggles, actions, timers, named events, method hooks
-- lazy outgoing-packet taps
+- real timer cancellation through `LuaTimer:cancel` / `World.Timer`'s returned
+  cancel function
+- lazy outgoing-packet taps on `Player.sendPacket`, forwarding `resp`
 - quiet in-memory logging
 - default panel driven by the toggle/action registries
-- Python packer: `inject`, `verify`, `list`, `eject`
+- Python packer: `inject`, `verify`, `list`, `eject`, `--mode plugin|client`
 - checksum refresh for added files
-- tests against a real g2041 package plus a g2041 headless host
+- tests against a real g2041 package in both modes, with a strict-`_G` host

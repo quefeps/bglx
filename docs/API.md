@@ -3,6 +3,10 @@
 Every script gets a global `bglx` table. This is the complete surface of
 `0.1.0`. Anything not listed here is internal and may move.
 
+Engine2 installs a strict metatable on `_G`; assigning a new global from a
+script errors. Use locals. If you truly need a global, use
+`rawset(_G, "name", value)` (the same thing `Lib.declare` does).
+
 ## Lifecycle
 
 ### `bglx.ready(fn)`
@@ -160,13 +164,16 @@ the newer function alone instead of stomping it.
 ### `bglx.on_send(fn)` / `bglx.on_send(pid, fn)`
 
 Tap outgoing packets. The listener receives the packet table before the engine
-does, so it can edit it in place.
+does, so it can edit it in place. The second argument is the optional response
+callback passed to `sendPacket`.
 
-The wrapper on `Me.sendPacket` is installed only while a listener exists. The
-first listener installs it; the last `off()` puts the original function back.
+The hook goes on `Player.sendPacket` (so a new `Me` after a map load still uses
+it) and falls back to `Me.sendPacket` when the build gives `Me` its own method.
+It is installed only while a listener exists; the last `off()` puts the original
+function back.
 
 ```lua
-local tap = bglx.on_send("SomePacket", function(packet)
+local tap = bglx.on_send("SomePacket", function(packet, resp)
   packet.value = 1
 end)
 
@@ -175,10 +182,10 @@ tap.off()
 
 `bglx.on_packet` is an alias for `bglx.on_send`.
 
-### `bglx.send(packet)`
+### `bglx.send(packet, resp)`
 
-Calls `Me:sendPacket(packet)` with the usual nil/type guards. Returns `true` when
-the engine call was made without a Lua error.
+Calls `Me:sendPacket(packet, resp)` with the usual nil/type guards. Returns
+`true` when the engine call was made without a Lua error.
 
 ## Scripts
 

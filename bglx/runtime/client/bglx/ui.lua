@@ -52,15 +52,23 @@ function M.size()
   return 1280, 720
 end
 
+-- CEGUI window names are identifiers; a label like "Example toggle" is not a
+-- safe name. Keep user-facing text out of the name and sanitize anything that
+-- does come from a script.
+function M.safe_name(value)
+  return (tostring(value or "w"):gsub("[^0-9A-Za-z_%-%.]", "_"))
+end
+
 function M.unique(prefix)
   counter = counter + 1
-  return string.format("bglx_%s_%d", prefix or "w", counter)
+  return string.format("bglx_%s_%d", M.safe_name(prefix or "w"), counter)
 end
 
 -- kinds is an ordered list of engine type names, e.g. {"StaticText", "Text"}.
 function M.make(kinds, name)
   local mgr = manager()
   if not mgr then return nil end
+  name = M.safe_name(name or "window")
 
   for _, kind in ipairs(kinds) do
     local ok, widget = pcall(function() return mgr:CreateGUIWindow1(kind, name) end)

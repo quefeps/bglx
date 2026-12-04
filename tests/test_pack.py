@@ -54,20 +54,21 @@ class PackTests(unittest.TestCase):
 
             with zipfile.ZipFile(result.output) as zf:
                 names = zf.namelist()
-                self.assertIn("lua/client/bglx/init.lua", names)
-                self.assertIn("lua/client/bglx/core.lua", names)
-                self.assertIn("lua/client/bglx/scripts/hello.lua", names)
-                self.assertIn("lua/client/bglx/scripts/toggle.lua", names)
-                index = zf.read("lua/client/bglx/scripts/index.lua").decode()
+                self.assertIn("plugin/bglx/lua/main.lua", names)
+                self.assertIn("plugin/bglx/lua/client/bglx/init.lua", names)
+                self.assertIn("plugin/bglx/lua/client/bglx/core.lua", names)
+                self.assertIn("plugin/bglx/lua/client/bglx/scripts/hello.lua", names)
+                self.assertIn("plugin/bglx/lua/client/bglx/scripts/toggle.lua", names)
+                index = zf.read("plugin/bglx/lua/client/bglx/scripts/index.lua").decode()
                 self.assertIn("hello", index)
                 self.assertIn("toggle", index)
-                build = zf.read("lua/client/bglx/build.lua").decode()
+                build = zf.read("plugin/bglx/lua/client/bglx/build.lua").decode()
                 self.assertIn('game = "g2052"', build)
                 self.assertEqual(zf.read("lua/main.lua"), original["lua/main.lua"])
 
                 checksums = zf.read("checksums.md5").decode()
                 for name in names:
-                    if name.startswith("lua/client/bglx/"):
+                    if name.startswith("plugin/bglx/"):
                         self.assertIn(f"{md5(zf.read(name))} *{name}", checksums)
 
             errors, warnings = verify(result.output)
@@ -75,13 +76,14 @@ class PackTests(unittest.TestCase):
 
             info = list_info(result.output)
             self.assertEqual(info["game"], "g2052")
+            self.assertEqual(info["mode"], "plugin")
             self.assertEqual(info["version"], "0.1.0")
             self.assertEqual(info["scripts"], ["hello", "toggle"])
 
             clean = eject(result.output, tmp_path / "clean.zip")
             with zipfile.ZipFile(clean) as zf:
-                self.assertFalse(any(n.startswith("lua/client/bglx/") for n in zf.namelist()))
-                self.assertTrue(any(n.startswith("lua/client/bglx/") for n in names))
+                self.assertFalse(any(n.startswith("plugin/bglx/") for n in zf.namelist()))
+                self.assertTrue(any(n.startswith("plugin/bglx/") for n in names))
 
     def test_reinject_replaces_scripts_and_checksums(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
@@ -102,12 +104,37 @@ class PackTests(unittest.TestCase):
                 # hello.lua was removed from the runtime, and its checksum line
                 # should be gone with it.
                 self.assertNotIn("scripts/hello.lua", checksums)
-                self.assertEqual(checksums.count("lua/client/bglx/scripts/index.lua"), 1)
-                index = zf.read("lua/client/bglx/scripts/index.lua").decode()
+                self.assertEqual(checksums.count("plugin/bglx/lua/client/bglx/scripts/index.lua"), 1)
+                index = zf.read("plugin/bglx/lua/client/bglx/scripts/index.lua").decode()
                 self.assertIn("packet", index)
                 self.assertNotIn("hello", index)
             errors, _ = verify(second.output)
             self.assertEqual(errors, [])
+
+    def test_client_mode_and_mode_switch(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_path = Path(tmp)
+            source = tmp_path / "g2052.zip"
+            make_package(source)
+
+            plugin = inject(source, tmp_path / "plugin.zip", scripts=[EXAMPLES / "hello.lua"])
+            client = inject(
+                plugin.output,
+                tmp_path / "client.zip",
+                scripts=[EXAMPLES / "hello.lua"],
+                mode="client",
+                force=True,
+            )
+            with zipfile.ZipFile(client.output) as zf:
+                names = zf.namelist()
+                self.assertIn("lua/client/bglx/init.lua", names)
+                self.assertIn("lua/client/bglx/scripts/hello.lua", names)
+                self.assertFalse(any(n.startswith("plugin/bglx/") for n in names))
+                self.assertTrue(any(n.startswith("plugin/bglx/") for n in zipfile.ZipFile(plugin.output).namelist()))
+            errors, _ = verify(client.output)
+            self.assertEqual(errors, [])
+            info = list_info(client.output)
+            self.assertEqual(info["mode"], "client")
 
     def test_rejects_non_engine2(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:

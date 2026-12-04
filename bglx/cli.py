@@ -38,6 +38,12 @@ def _parser() -> argparse.ArgumentParser:
         help="script file or directory; repeatable",
     )
     inject_p.add_argument("--game-id", help="game id used for the default install path (default: infer from filename)")
+    inject_p.add_argument(
+        "--mode",
+        choices=("plugin", "client"),
+        default="plugin",
+        help="plugin = loaded by common.plugin_manager (default); client = lua/client/<name>/init.lua",
+    )
     inject_p.add_argument("--no-menu", action="store_true", help="do not build the default panel")
     inject_p.add_argument("--verbose", action="store_true", help="let the runtime log to Lib.log/print")
     inject_p.add_argument("--force", action="store_true", help="replace an existing bglx directory")
@@ -64,11 +70,13 @@ def _cmd_inject(args: argparse.Namespace) -> int:
         menu=not args.no_menu,
         verbose=args.verbose,
         force=args.force,
+        mode=args.mode,
     )
     print(f"bglx {__version__}")
     print(f"  in       {result.source}")
     print(f"  out      {result.output}")
     print(f"  game     {result.game_id}")
+    print(f"  mode     {result.mode}")
     print(f"  scripts  {', '.join(result.scripts) if result.scripts else '(none)'}")
     print(f"  files    {len(result.added)} added, {len(result.replaced)} replaced")
     print(f"  sums     {result.checksums_updated} checksum entries refreshed")
@@ -96,6 +104,7 @@ def _cmd_list(args: argparse.Namespace) -> int:
     print(f"engine2   {'yes' if info['engine2'] else 'no'}")
     print(f"bglx      {'yes' if info['bglx'] else 'no'}")
     if info["bglx"]:
+        print(f"mode      {info['mode']}")
         print(f"version   {info['version']}")
         print(f"game      {info['game']}")
         print(f"files     {info['files']}")

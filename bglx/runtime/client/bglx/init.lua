@@ -4,6 +4,12 @@
 -- this file is only an entry point, the game's own lua/main.lua never has to be
 -- decompiled or recompiled. That is the whole trick.
 
+-- The same directory can be scanned by the server plugin manager. bglx is a
+-- client-side loader; do nothing there.
+if World ~= nil and World.isClient == false then
+  return nil
+end
+
 local existing = rawget(_G, "bglx")
 if existing and existing.name == "bglx" then
   return existing

@@ -86,7 +86,8 @@ local function create_row(item, index)
       item:run()
     end
   end, {
-    name = "bglx_row_" .. tostring(item.id),
+    -- unique because the panel can be rebuilt on a registry change
+    name = X.ui.unique("row"),
     color = color_for(item),
     draw_color = color_for(item),
     background = "0.07 0.09 0.13 0.92",
@@ -210,6 +211,15 @@ local function build_window()
 
   state.built = true
   return true
+end
+
+-- Test/debug helper: the current page's rows, with the widget for each item.
+function M.rows()
+  local out = {}
+  for _, row in ipairs(state.rows) do
+    if row.item then out[#out + 1] = { item = row.item, button = row.button } end
+  end
+  return out
 end
 
 function M.open()

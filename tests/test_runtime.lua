@@ -7,7 +7,7 @@ local root = arg[1] or "."
 package.path = root .. "/bglx/runtime/?.lua;" .. package.path
 
 local M = dofile(root .. "/tests/host_g2041.lua")
-M.install()
+M.install({ strict = true })
 
 local original_io_open = io.open
 local original_package_path = package.path
@@ -87,10 +87,11 @@ M.press("key.f2")
 check("toggle on", toggle.value == true and states[1] == true)
 M.press("key.f2")
 check("toggle off", toggle.value == false and states[2] == false)
-local row = M.widget("bglx_row_Test toggle")
-check("toggle has menu row", row ~= nil)
-if row then
-  M.click("bglx_row_Test toggle")
+local rows = X.menu.rows()
+local toggle_row = rows[1] and rows[1].button
+check("toggle has menu row", toggle_row ~= nil)
+if toggle_row then
+  M.click_widget(toggle_row)
   check("row click toggles", toggle.value == true and states[3] == true)
 end
 
@@ -100,8 +101,13 @@ local action = X.action("key.f3", "Test action", function() actions = actions + 
 M.advance(60)
 M.press("key.f3")
 check("action key", actions == 1)
-M.click("bglx_row_Test action")
-check("action click", actions == 2)
+rows = X.menu.rows()
+local action_row = rows[2] and rows[2].button
+check("action has menu row", action_row ~= nil)
+if action_row then
+  M.click_widget(action_row)
+  check("action click", actions == 2)
+end
 
 -- Packet taps are installed lazily and removed cleanly.
 local original_send = Me.sendPacket
