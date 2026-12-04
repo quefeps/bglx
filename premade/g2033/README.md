@@ -8,6 +8,9 @@ turn that into rows, but the surface does not create any widgets.
 bglx inject g2033.zip -o g2033-bglx.zip --script premade/g2033
 ```
 
+If you do not want the generic bglx menu either, add `--no-menu`. The surface
+still loads and your own panel can use it.
+
 ## Build a panel on top
 
 ```lua
