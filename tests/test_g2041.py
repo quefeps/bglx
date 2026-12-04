@@ -18,12 +18,13 @@ from pathlib import Path
 from bglx.pack import inject, verify
 
 REPO = Path(__file__).resolve().parents[1]
-G2041 = (
+DEFAULT_G2041 = (
     REPO.parent
     / "BlockmanGO-App-Vault"
     / "engine2-g2041-gold"
     / "g2041-gold-full.zip"
 )
+G2041 = Path(os.environ.get("BGLX_G2041", DEFAULT_G2041))
 EXAMPLES = REPO / "examples"
 
 

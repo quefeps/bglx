@@ -1,0 +1,30 @@
+# Tests
+
+```
+python3 -m unittest discover -s tests -v
+```
+
+`tests/test_pack.py` builds a tiny engine2-shaped zip and checks the packer:
+inject, verify, list, eject, re-inject, checksum refresh.
+
+`tests/test_g2041.py` uses the real Anime All Star package from the sibling
+workspace:
+
+```
+../BlockmanGO-App-Vault/engine2-g2041-gold/g2041-gold-full.zip
+```
+
+Point `BGLX_G2041` somewhere else if needed. The test injects into a copy,
+extracts the Lua tree, and boots it with `tests/host_g2041.lua`.
+
+`tests/test_runtime.lua` runs the runtime against the same host without touching
+a zip:
+
+```
+BGLX_LUA=/path/to/lua5.3
+$BGLX_LUA tests/test_runtime.lua .
+```
+
+The host is intentionally small. It mirrors the g2041 API shape (`Frame`,
+`Text`, `Button`, `World.Timer`, `Lib.subscribeKeyDownEvent`, `Me.sendPacket`).
+It is not a replacement for a real room test.
