@@ -192,4 +192,5 @@ The current runtime is an engine2 package loader. Engine1 content uses a
 different container (`res.pack` + `sandboxol`), a different loader and a
 different set of globals. Keep any engine1 experiment in a separate lab until it
 has its own tests, installer and security notes. Do not quietly mix its file
-formats into `pack.py`.
+formats into `pack.py`. The current probe is in
+[`labs/engine1-g1001`](../labs/engine1-g1001/README.md).

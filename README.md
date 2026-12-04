@@ -304,6 +304,7 @@ docs/                  API, injection, vectors, compatibility and detection note
 | [Compatibility](docs/COMPATIBILITY.md) | the 31-pack test corpus |
 | [Developer](docs/DEVELOPER.md) | local workflow and tests |
 | [Detection](docs/DETECTION.md) | what a modified archive looks like |
+| [Engine1 g1001 lab](labs/engine1-g1001/README.md) | separate client-plugin experiment; **not** part of the engine2 core |
 
 ## Credits
 
