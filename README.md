@@ -26,8 +26,9 @@ What is in place and tested:
 - a small panel that lists whatever scripts registered
 - a Python packer with `inject`, `verify`, `list` and `eject`
 - checksum refresh for every file bglx adds
-- offline boot test against the real **Anime All Star (g2041)** package, in both
-  modes
+- offline boot tests against real **Anime All Star (g2041)** and **Anime
+  Fighting Simulator (g2033)** packages; g2041 runs in both modes, g2033 in
+  plugin mode
 
 What is not:
 
