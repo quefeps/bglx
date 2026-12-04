@@ -69,6 +69,19 @@ The default features are:
 | `invincible_buff` | action | none | `addBuff myplugin/buff_invincible` with no time |
 | `claim_recharge` | action | none | `getRechargeAward` type 1 and 2 |
 | `trial_privilege` | action | none | `OnWatchAdResult` type 203301, `atkPlus` |
+| `lottery` | action | none | writes `lotteryTimes`, draws 10 |
+| `giant` | action | none | `buff_rank_hero1`, 2x scale |
+| `boss_rank` | action | none | writes `bossHurt` |
+| `arena_rank` | action | none | writes `arenaScore` and `arenaMarchScore` |
+| `damage` | action | none | writes `dmgPlu` and `dmgRealPlu` |
+| `lifesteal` | action | none | writes `suckBlood` |
+| `healing` | action | none | writes `healingPlu` |
+| `vip_stats` | action | none | sets base privilege booleans |
+| `defense_buff` | action | none | `player_skill_buff_defense` |
+| `daily_gift_reset` | action | none | clears `buyDailyGiftTime` |
+| `exercise_reset` | action | none | clears `exerciseTimes` |
+| `activity_cooldown` | action | none | clears `activityKeyTime` |
+| `monster_reward` | action | none | clears `monsterRewardStatus` |
 
 No keys are bound by this file. The `key` field is a suggestion for a panel.
 
@@ -92,6 +105,12 @@ a.info()
 a.request_kills({ 123456 }, function(packet) end, 3000)
 a.stop_all()
 ```
+
+The full packet table and risk notes are in
+[`SERVER-EXPLOITS.md`](SERVER-EXPLOITS.md). The default `features` list leaves
+the grief actions out. `broadcast`, `private_message`, `match_arena`,
+`exit_arena`, `confirm_gauntlet`, `refresh_box`, `rank_data` and `local_rank`
+are direct actions only.
 
 `set_big` uses `BigInteger.Create` when the argument is a number. Pass an
 existing BigInteger table if you already have one. `EntityValue` values for
@@ -126,6 +145,13 @@ These are from the shipped g2033 decompile, not guesswork.
   any id. The client event is `Event.EVENT_RANK_INFO_UPDATE`.
 - `ExchangeEquip` creates the named equipment before equipping it in the shipped
   handler. The native item lookup is still the final gate.
+- `lotteryTimes` is a `ValueDef` number. `sendLotteryRequest` only checks that it
+  is positive, so a client write reaches the normal draw path.
+- The base privilege booleans (`atkPlus`, `hpPlus`, `atkAttrPlus`, `hpAttrPlus`,
+  `agilityAttrPlus`, `speedAttrPlus`, `hookGoldPlus`) are `ValueDef` fields.
+  `checkBasePrivilege` reads them before the trial timestamp.
+- `bossHurt`, `arenaScore` and `arenaMarchScore` are writable and are read by the
+  world boss and arena ranking paths.
 
 ## Risks
 
