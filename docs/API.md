@@ -93,6 +93,18 @@ fly:toggle()
 
 `name` may be `nil` if the row should only be clicked from the panel.
 
+### `bglx.register_features(features, opts)`
+
+Turns a surface feature table into normal `bglx.toggle` and `bglx.action`
+registrations. A feature needs `id`, `label`, `kind`, `apply` and optionally
+`key`, `default`, `hint` and `risk`. This is the ergonomic path for a game
+surface that should show up in the default panel, without the surface file
+having to create widgets itself.
+
+```lua
+bglx.register_features(bglx.g2033.features)
+```
+
 ### `bglx.action(name, label, fn, opts)`
 
 Same shape as a toggle, but no state. `fn(handle)` runs on the key or click.
@@ -186,6 +198,46 @@ tap.off()
 
 Calls `Me:sendPacket(packet, resp)` with the usual nil/type guards. Returns
 `true` when the engine call was made without a Lua error.
+
+## External scripts
+
+### `bglx.external.scripts_dir()`
+
+Returns the first usable external script directory:
+
+```
+<game path>/bglx/scripts/
+```
+
+It checks `Root.Instance():getGamePath()` first, then the two Android package
+paths for `map_temp/<game>/bglx/scripts/`.
+
+### `bglx.external.list()` / `run(name)` / `load_all()`
+
+`list()` returns sorted `*.lua` names. If `lfs` is not available it reads
+`index.txt`, one name per line. `run(name)` compiles the file in an environment
+with `_G` as its index and returns the chunk result or `nil, error`.
+`load_all()` is what runs at boot.
+
+### `bglx.reload_external()`
+
+Calls every `bglx.on_unload` handler, then runs every external script again.
+Useful while developing a script without rebuilding the zip.
+
+### `bglx.on_unload(fn)`
+
+Register cleanup for the next reload. The callback runs once and is then
+removed.
+
+### `bglx.open_executor()`
+
+Opens the optional file runner panel. It lists the current external scripts and
+runs one on tap. The default panel has a `run` button that calls this.
+
+### `bglx.executor`
+
+The module behind the panel. `bglx.executor.list()`, `.run(name)`, `.open()` and
+`.close()` are available if you want to build your own launcher.
 
 ## Scripts
 
