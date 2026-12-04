@@ -157,10 +157,17 @@ premade/
   README.md
   template/
     init.lua
+  g2033/
+    init.lua
+    README.md
+    FINDINGS.md
 ```
 
-Copy `premade/template` to `premade/g2041` or another game id, then inject the
-folder:
+`premade/g2033` is a surface for Anime Fighting Simulator. It exposes
+`bglx.g2033.features` and `bglx.g2033.actions`, but builds no panel. The README
+there shows the small loop that turns the feature table into panel rows.
+
+Copy `premade/template` to another game id, then inject the folder:
 
 ```bash
 bglx inject g2041.zip -o g2041-bglx.zip --script premade/g2041
