@@ -1,0 +1,154 @@
+# Engine2 notes for the next pass
+
+This file is the map for the bits that change from game to game. The code that
+is allowed to care is:
+
+- `bglx/runtime/client/bglx/compat.lua` — readiness, keys, timers, packets, log
+- `bglx/runtime/client/bglx/ui.lua` — widget type names and images
+
+Everything else should stay engine-agnostic.
+
+## Package shape
+
+Engine2 games are plain ZIPs. Typical top level:
+
+```
+all_configs.lbc
+asset/
+resource/
+plugin/myplugin/
+setting.json
+lua/main.lua
+lua/script_client/
+lua/script_server/
+checksums.md5
+```
+
+`lua/main.lua` and other shipped modules may be:
+
+- plain Lua source (some older packs), or
+- Lua 5.3 bytecode, first bytes `1b 4c 75 61 53 00 19 93` (g2041, g2052, g2033).
+
+bglx deliberately does not edit `lua/main.lua`. That is the main reason it can
+support both without a decompile/recompile step.
+
+`checksums.md5` is a list of `md5 *path` lines and usually covers only part of
+the archive. bglx adds/replaces entries for its own files and leaves game
+entries alone. The engine does not appear to enforce it at runtime, but keeping
+it correct is cheap and avoids the obvious inconsistency.
+
+## The auto-load path
+
+CeriumCore ships `lua/client/ui/init.lua` inside an engine2 map and it runs
+without a `require` from `lua/main.lua`. bglx uses the same slot:
+
+```
+lua/client/bglx/init.lua
+```
+
+Inside the package the module name is `client.bglx.init`, and submodules resolve
+as `client.bglx.core`, `client.bglx.scripts.<name>`, etc. The engine maps module
+dots to `lua/` paths (`script_client.main` -> `lua/script_client/main.lua`), so
+this is consistent with the rest of the package.
+
+If a game ever stops auto-loading `lua/client/*/init.lua`, the fallback is to
+append `pcall(require, "client.bglx.init")` to `lua/main.lua` after its normal
+requires. That requires recompiling bytecode entry files, which is why it is not
+the default.
+
+## Known build differences
+
+| Area | g2041 Anime All Star | g2038 Trainers Arena | Fallback in bglx |
+|---|---|---|---|
+| Panel type | `Frame` | `Layout` | `ui.make({"Layout","Frame"})` |
+| Text type | `Text` | `StaticText` | `ui.make({"StaticText","Text"})` |
+| Button image | `set:new_gui_material.json image:player_list_bg` | `set:pokemonMain.json image:btn_9_greenbtn` | caller passes `opts.image`; default is engine skin |
+| Click | `subscribe(UIEvent.EventButtonClick, fn)` | `registerEvent("ButtonClick", fn)` | `ui.on_click` binds both, debounced |
+| Timer | `World.Timer(frames, fn)` / `LuaTimer` | same family | `compat.timer` prefers `LuaTimer`, then `World.Timer`, then `World.LightTimer` |
+| Key | `Lib.subscribeKeyDownEvent(name, fn)` | same | `compat.on_key` |
+| Packet | `Me:sendPacket(pkt)` | same | `compat.send_packet` |
+
+`World.Timer` units are frames at roughly 50 ms, not milliseconds. `g2041` uses
+`World.Timer(20, fn)` as a one-second timer. `compat.timer` converts
+milliseconds with `frames = ms / 50`.
+
+`LuaTimer` is reached through `T(Lib, "LuaTimer")` and scheduled with
+`timer:scheduleTimer(fn, ms, -1)` for repeating timers. Not every build exposes
+it; the fallback path is tested.
+
+## g2041 (Anime All Star) — current test target
+
+- Game id: `g2041`
+- Test package: `BlockmanGO-App-Vault/engine2-g2041-gold/g2041-gold-full.zip`
+- `lua/main.lua`: Lua 5.3 bytecode
+- Engine in Waydroid: `libBlockManv2.so`, Android package
+  `com.sandboxol.blockymods.channel.official`
+- Important globals used by bglx: `World`, `Lib`, `Me`, `GUIWindowManager`,
+  `GUISystem`, `UIEvent`, `T`
+- Known UI assets: `set:new_gui_material.json image:player_list_bg`
+- Known server handlers used by scripts: `onFreeGameSkill`, `SetFly`,
+  `setOnRun`, `setOnHook`, `EntityValue` (see the g2041/g2033 notes in the
+  workspace)
+
+The headless host in `tests/host_g2041.lua` mirrors this API surface. It is not a
+general fake engine; when g2041 changes, change the host with it.
+
+## g2052 (Free City RP)
+
+- `lua/main.lua` and `lua/script_client/main.lua` are bytecode.
+- Client plugin modules are under `modules/*/client`; server under
+  `modules/*/server`.
+- `lua/client/*` is the bglx slot, not a game module.
+- g2052's CEGUI touch routing did not deliver clicks to programmatic windows in
+  the earlier GK experiments. If the panel is visible but dead, keep a keybind
+  fallback; the runtime already gives every toggle/action a key when one is
+  supplied.
+
+## g2033 (Anime Fighting Simulator)
+
+- 263/263 `lua/**/*.lua` files were Lua 5.3 bytecode.
+- Entry point is `lua/main.lua`, which requires `script_common.*` then
+  `script_client.main` or `script_server.main`.
+- Server handlers trust `SetFly`, `setOnRun`, `setOnHook`, `onPlayerJump` and
+  `EntityValue`; useful for scripts, not for the loader.
+
+## g2038 (Trainers Arena)
+
+- `Layout` / `StaticText` / `Button` widgets.
+- Panel assets were `set:pokemonMain.json image:img_9_bgboard` and
+  `btn_9_greenbtn`.
+- `button:registerEvent("ButtonClick", fn)` is the working click binding.
+
+## g2049 / g2066
+
+- `hack.lua` loads as plain source in the plugin path even when the entry files
+  are bytecode.
+- g2049's programmatic panel received no touches; the auto loop was the
+  workaround.
+- g2066's panel was also not reliably touchable. Keybinds are the safe fallback.
+
+## What to change for a new game
+
+1. Run `bglx inject` on the package and confirm `lua/client/bglx/init.lua`
+   appears and `lua/main.lua` is unchanged.
+2. Boot once. If the panel does not appear:
+   - check `lua/client/bglx/init.lua` is actually in the zip;
+   - check whether the game exposes `GUISystem.instance:GetRootWindow()`;
+   - add the game's widget type names to `ui.make` calls.
+3. If keys do nothing:
+   - confirm `Lib.subscribeKeyDownEvent` exists;
+   - check the game's key names (g2041 uses `key.num1`, `key.pull`, ...).
+4. If `bglx.send` does nothing:
+   - confirm the player global is `Me` and has `sendPacket`;
+   - look at the game's decompiled `script_client/player/player_packet.lua`.
+5. If a build needs a different base path or a different packet id field, change
+   `compat.lua`, not every script.
+
+## Not settled yet
+
+- Whether every engine2 game auto-loads `lua/client/<name>/init.lua` or only the
+  map packs that use the editor loader.
+- Whether any build checks the whole archive hash rather than `checksums.md5`.
+- Whether `Me` survives respawns as the same table. If it does not, packet taps
+  installed on the old `Me` disappear; a re-install on `ready` would be needed.
+- The real g2041 in-game smoke test (panel render, key delivery, logcat).
