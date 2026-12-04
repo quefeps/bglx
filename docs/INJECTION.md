@@ -162,6 +162,14 @@ The core does not branch on a game id. A new engine2 pack can load without a
 profile. The profile is exposed as `bglx.profile` for diagnostics and for
 scripts that want to know which loading model they are on.
 
+## After injection
+
+The zip install is the bootstrap. The runtime also scans the external folder
+`<game>/bglx/scripts/` for `.lua` files after it becomes ready. This is the
+executor path: the zip stays as it is while scripts are edited and reloaded.
+`lfs` is used when present; otherwise `bglx/scripts/index.txt` provides the file
+list. The file runner panel calls the same loader.
+
 ## Verification status
 
 | Check | Result |

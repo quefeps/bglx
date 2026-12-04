@@ -14,12 +14,16 @@ local log = require("client.bglx.log")
 local events = require("client.bglx.events")
 local compat = require("client.bglx.compat")
 local UI = require("client.bglx.ui")
+local external = require("client.bglx.external")
+local ok_executor, executor = pcall(require, "client.bglx.executor")
+if not ok_executor then executor = nil end
 
 local build = {
   version = "0.1.0",
   game = "unknown",
   menu = true,
   verbose = false,
+  external = true,
 }
 
 local ok_build, generated = pcall(require, "client.bglx.build")
@@ -51,12 +55,24 @@ local x = {
   discord = "https://discord.gg/KWumB8hkBp",
   build = build,
   ui = UI,
+  external = external,
+  executor = executor,
   events = events,
   _compat = compat,
   _events = events,
   toggles = {},
   actions = {},
+  _loading_external = false,
+  _external_keys = {},
+  _external_handles = {},
 }
+
+local function track_external(handle)
+  if x._loading_external and handle then
+    x._external_handles[#x._external_handles + 1] = handle
+  end
+  return handle
+end
 
 -- bglx.log("text") is the common case, but bglx.log.recent() still works.
 x.log = setmetatable({}, {
@@ -158,6 +174,11 @@ local function load_scripts()
     log.debug("script index not present (%s)", tostring(index))
   end
 
+  if build.external ~= false then
+    local ok_ext, ext_err = pcall(external.load_all, x)
+    if not ok_ext then log.error("external scripts failed: %s", tostring(ext_err)) end
+  end
+
   if build.menu then
     local ok_menu, menu = pcall(require, "client.bglx.menu")
     if ok_menu and type(menu) == "table" then
@@ -253,6 +274,9 @@ function x.key(key, fn)
       handle.unbind = nil
     end
   end
+  if x._loading_external then
+    x._external_keys[#x._external_keys + 1] = handle
+  end
   return handle
 end
 
@@ -291,8 +315,9 @@ function x.toggle(key, label, fn, opts)
   end
   function item:toggle() return self:set(not self.value) end
 
+  item.external = x._loading_external and true or false
   add_registry(x.toggles, item, "toggle")
-  if key then x.key(key, function() item:toggle() end) end
+  if key then item.key_handle = x.key(key, function() item:toggle() end) end
   return item
 end
 
@@ -315,17 +340,110 @@ function x.action(key, label, fn, opts)
     events.emit("changed", self)
   end
 
+  item.external = x._loading_external and true or false
   add_registry(x.actions, item, "action")
-  if key then x.key(key, function() item:run() end) end
+  if key then item.key_handle = x.key(key, function() item:run() end) end
   return item
+end
+
+-- Turn a surface feature table into bglx toggle/action rows. This is optional:
+-- the surface itself stays UI free, and a developer opts in when building a
+-- panel.
+function x.register_features(features, opts)
+  opts = opts or {}
+  local out = {}
+  for _, feature in ipairs(features or {}) do
+    if type(feature) == "table" and type(feature.apply) == "function" then
+      local label = feature.label or feature.id or "feature"
+      local id = feature.id or label
+      if feature.kind == "toggle" then
+        out[#out + 1] = x.toggle(feature.key, label, function(on)
+          return feature.apply(on)
+        end, { default = feature.default, id = id, persist = feature.persist })
+      else
+        out[#out + 1] = x.action(feature.key, label, function()
+          return feature.apply()
+        end, { id = id })
+      end
+    end
+  end
+  return out
 end
 
 -- ---------------------------------------------------------------- generic bus
 
-x.on = events.on
-x.once = events.once
+x.on = function(name, fn)
+  return track_external(events.on(name, fn))
+end
+x.once = function(name, fn)
+  return track_external(events.once(name, fn))
+end
 x.emit = events.emit
-x.bind = events.on
+x.bind = x.on
+
+local unload_handlers = {}
+function x.on_unload(fn)
+  if type(fn) == "function" then
+    unload_handlers[#unload_handlers + 1] = fn
+  end
+end
+
+function x.run_unload()
+  local snapshot = unload_handlers
+  unload_handlers = {}
+  for _, fn in ipairs(snapshot) do
+    pcall(fn)
+  end
+end
+
+function x.clear_external_features()
+  for index = #x.toggles, 1, -1 do
+    local item = x.toggles[index]
+    if item.external then
+      if item.key_handle then pcall(item.key_handle.off) end
+      table.remove(x.toggles, index)
+    end
+  end
+  for index = #x.actions, 1, -1 do
+    local item = x.actions[index]
+    if item.external then
+      if item.key_handle then pcall(item.key_handle.off) end
+      table.remove(x.actions, index)
+    end
+  end
+  for _, handle in ipairs(x._external_handles) do
+    if type(handle.off) == "function" then
+      pcall(handle.off)
+    elseif type(handle.restore) == "function" then
+      pcall(handle.restore)
+    end
+  end
+  x._external_handles = {}
+  for _, handle in ipairs(x._external_keys) do
+    pcall(handle.off)
+  end
+  x._external_keys = {}
+  events.emit("registry", "reset", nil)
+end
+
+function x.reload_external()
+  x.run_unload()
+  x.clear_external_features()
+  return external.load_all(x)
+end
+
+function x.open_executor()
+  local module = x.executor
+  if not module then
+    local ok, loaded = pcall(require, "client.bglx.executor")
+    if ok then module = loaded end
+  end
+  if type(module) == "table" and type(module.open) == "function" then
+    return module.open()
+  end
+  log.error("executor module is not available")
+  return nil
+end
 
 -- --------------------------------------------------------------------- hooks
 
@@ -349,6 +467,7 @@ function x.hook(target, key, wrapper)
   if not ok then return nil end
 
   local handle = { original = original, active = true }
+  track_external(handle)
   function handle.restore()
     if not handle.active then return end
     handle.active = false
@@ -469,6 +588,7 @@ function x.on_send(filter, fn)
 
   local active = true
   local handle = {}
+  track_external(handle)
   function handle.off()
     if not active then return end
     active = false

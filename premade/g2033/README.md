@@ -11,27 +11,42 @@ bglx inject g2033.zip -o g2033-bglx.zip --script premade/g2033
 If you do not want the generic bglx menu either, add `--no-menu`. The surface
 still loads and your own panel can use it.
 
+For iteration without rebuilding the zip, push the folder to the external
+runner:
+
+```bash
+bglx push-scripts --game-id g2033 --script premade/g2033
+```
+
+Then open `bglx.open_executor()` from a key or script and press reload. External
+scripts live in `map_temp/g2033/bglx/scripts/`.
+
 ## Build a panel on top
 
-```lua
-local s = bglx.g2033
-if not s then return end
+The shortest path uses the core helper:
 
-for _, feature in ipairs(s.features) do
+```lua
+bglx.register_features(bglx.g2033.features)
+```
+
+That registers every feature with `bglx.toggle` or `bglx.action`, so the default
+panel draws the rows and the suggested keys become live. If you want a custom
+layout, iterate the table yourself:
+
+```lua
+for _, feature in ipairs(bglx.g2033.features) do
   if feature.kind == "toggle" then
-    bglx.toggle(feature.key, feature.label, function(on)
-      feature.apply(on)
-    end, { default = feature.default, id = feature.id })
+    bglx.toggle(feature.key, feature.label, feature.apply,
+      { default = feature.default, id = feature.id })
   else
-    bglx.action(feature.key, feature.label, function()
-      feature.apply()
-    end, { id = feature.id })
+    bglx.action(feature.key, feature.label, feature.apply,
+      { id = feature.id })
   end
 end
 ```
 
-That is a complete panel source if you want one. Put it in a separate script
-after `init.lua` loads, or write your own layout with `bglx.ui`.
+Put either snippet in a separate script after `init.lua` loads, or write your
+own layout with `bglx.ui`.
 
 ## Surface
 

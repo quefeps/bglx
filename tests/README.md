@@ -50,3 +50,8 @@ It is not a replacement for a real room test.
 `common/plugin_manager.lua` from the local engine source, points it at an
 injected mini package and checks that the plugin runs before the game
 `lua/main.lua`. Set `BGLX_ENGINE_SRC` if the source tree is elsewhere.
+
+`tests/test_external.lua` writes a temporary `bglx/scripts` folder, boots the
+runtime with it, checks auto-load, checks `reload_external()` and checks the
+executor panel. `tests/test_device.py` checks the adb command plans without
+touching a device.

@@ -71,6 +71,14 @@ Copy the output over the game archive. Keep the original.
 /sdcard/Android/data/com.sandboxol.blockymods.channel.official/files/Download/SandboxOL/BlockManv2/map_temp/g2041/g2041.zip
 ```
 
+Or inject and push in one step over adb. The command copies the current zip to
+`.bglx-backup` before the push:
+
+```bash
+bglx install g2041.zip --script my-script.lua --game-id g2041
+bglx install g2041.zip --script my-script.lua --game-id g2041 --dry-run
+```
+
 Some installs use `com.sandboxol.blockymods` without `.channel.official`. The
 folder name and the zip name must match the game id.
 
@@ -107,7 +115,35 @@ Neither mode edits `lua/main.lua` or `lua/script_client/main.lua`. That matters
 when the entries are Lua 5.3 bytecode.
 
 The full loader chain, source references and failure points are in
-[docs/INJECTION.md](docs/INJECTION.md).
+[docs/INJECTION.md](docs/INJECTION.md). The developer workflow is in
+[docs/DEVELOPER.md](docs/DEVELOPER.md).
+
+## External scripts
+
+The zip bootstrap can stay installed. After that, put Lua files in the game
+folder:
+
+```
+.../map_temp/g2033/bglx/scripts/*.lua
+```
+
+The runtime scans that folder when it becomes ready. Edit a file and call
+`bglx.reload_external()` from a script or a key bind. If `lfs` is missing, put a
+`bglx/scripts/index.txt` with one file name per line next to the scripts.
+
+`bglx.open_executor()` opens a small file runner with a run button for each
+script and a reload button. The default panel has a `run` button in its header
+that opens the same window. A script can also call `bglx.reload_external()`
+directly.
+
+Push external scripts over adb:
+
+```bash
+bglx push-scripts --game-id g2033 --script premade/g2033
+```
+
+This is the executor path. The zip is installed once; scripts are ordinary files
+after that.
 
 ## Writing a script
 

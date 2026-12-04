@@ -9,6 +9,14 @@ from pathlib import Path
 
 from . import __version__
 from .audit import audit_directory, audit_package
+from .device import (
+    PACKAGE_IDS,
+    DeviceError,
+    build_plan,
+    build_push_scripts_plan,
+    execute_commands,
+    execute_plan,
+)
 from .pack import PackError, eject, inject, list_info, verify
 
 INSTALL_HINT = (
@@ -47,6 +55,7 @@ def _parser() -> argparse.ArgumentParser:
         help="plugin = loaded by common.plugin_manager (default); client = lua/client/<name>/init.lua",
     )
     inject_p.add_argument("--no-menu", action="store_true", help="do not build the default panel")
+    inject_p.add_argument("--no-external", action="store_true", help="do not scan the external bglx/scripts folder")
     inject_p.add_argument("--verbose", action="store_true", help="let the runtime log to Lib.log/print")
     inject_p.add_argument("--force", action="store_true", help="replace an existing bglx directory")
 
@@ -67,6 +76,32 @@ def _parser() -> argparse.ArgumentParser:
     audit_p.add_argument("--inject-check", action="store_true", help="also inject and verify a temporary copy")
     audit_p.add_argument("--json", action="store_true", help="print the full JSON result")
 
+    install_p = sub.add_parser("install", help="inject and push to a connected Android device with adb")
+    install_p.add_argument("package", type=Path, help="engine2 .zip")
+    install_p.add_argument("-o", "--output", type=Path, help="local output zip")
+    install_p.add_argument("-s", "--script", type=Path, action="append", default=[], help="script file or directory")
+    install_p.add_argument("--game-id", help="game id used in the remote path")
+    install_p.add_argument("--mode", choices=("plugin", "client"), default="plugin")
+    install_p.add_argument("--no-menu", action="store_true")
+    install_p.add_argument("--no-external", action="store_true")
+    install_p.add_argument("--verbose", action="store_true")
+    install_p.add_argument("--force", action="store_true")
+    install_p.add_argument("--adb", default="adb", help="adb binary")
+    install_p.add_argument("--serial", help="adb serial")
+    install_p.add_argument("--package-id", choices=PACKAGE_IDS, default=PACKAGE_IDS[0])
+    install_p.add_argument("--remote-path", help="override the full remote zip path")
+    install_p.add_argument("--no-backup", action="store_true", help="do not copy the old zip to .bglx-backup")
+    install_p.add_argument("--dry-run", action="store_true", help="print the adb commands only")
+
+    push_p = sub.add_parser("push-scripts", help="push external Lua files to a game's bglx/scripts folder")
+    push_p.add_argument("--game-id", required=True, help="game id, e.g. g2033")
+    push_p.add_argument("-s", "--script", type=Path, action="append", default=[], help="file or directory")
+    push_p.add_argument("--adb", default="adb")
+    push_p.add_argument("--serial")
+    push_p.add_argument("--package-id", choices=PACKAGE_IDS, default=PACKAGE_IDS[0])
+    push_p.add_argument("--remote-dir", help="override the remote bglx/scripts directory")
+    push_p.add_argument("--dry-run", action="store_true")
+
     return parser
 
 
@@ -80,6 +115,7 @@ def _cmd_inject(args: argparse.Namespace) -> int:
         verbose=args.verbose,
         force=args.force,
         mode=args.mode,
+        external=not args.no_external,
     )
     print(f"bglx {__version__}")
     print(f"  in       {result.source}")
@@ -142,6 +178,69 @@ def _print_audit(row: dict) -> None:
             print(f"    {error}")
 
 
+def _cmd_install(args: argparse.Namespace) -> int:
+    result = inject(
+        source=args.package,
+        output=args.output,
+        scripts=args.script,
+        game_id=args.game_id,
+        menu=not args.no_menu,
+        verbose=args.verbose,
+        force=args.force,
+        mode=args.mode,
+        external=not args.no_external,
+    )
+    plan = build_plan(
+        result.output,
+        result.game_id,
+        args.package_id,
+        adb=args.adb,
+        serial=args.serial,
+        remote_path=args.remote_path,
+        backup=not args.no_backup,
+    )
+    print(f"bglx {__version__}")
+    print(f"  out      {result.output}")
+    print(f"  game     {result.game_id}")
+    print(f"  mode     {result.mode}")
+    print(f"  remote   {plan.remote_path}")
+    if args.dry_run:
+        print()
+        print(plan.display())
+        return 0
+    execute_plan(plan, dry_run=False)
+    print("pushed")
+    print()
+    print("restore with:")
+    print(f"  {args.adb}" + (f" -s {args.serial}" if args.serial else "")
+          + f" shell cp -p {plan.remote_path}.bglx-backup {plan.remote_path}")
+    return 0
+
+
+def _cmd_push_scripts(args: argparse.Namespace) -> int:
+    plan = build_push_scripts_plan(
+        args.script,
+        args.game_id,
+        args.package_id,
+        adb=args.adb,
+        serial=args.serial,
+        remote_dir=args.remote_dir,
+    )
+    print(f"bglx {__version__}")
+    print(f"  game     {plan.game_id}")
+    print(f"  remote   {plan.remote_dir}")
+    print(f"  scripts  {', '.join(path.name for path in plan.scripts)}")
+    if args.dry_run:
+        print()
+        print(plan.display())
+        return 0
+    execute_commands(plan.commands, plan.adb)
+    print("pushed")
+    print()
+    print("open the bglx executor panel and press reload all, or run a script from there")
+    return 0
+
+
 def _cmd_audit(args: argparse.Namespace) -> int:
     if args.all_dir:
         results = audit_directory(args.all_dir, inject_check=args.inject_check)
@@ -178,10 +277,14 @@ def main(argv: list[str] | None = None) -> int:
             return _cmd_eject(args)
         if args.command == "audit":
             return _cmd_audit(args)
+        if args.command == "install":
+            return _cmd_install(args)
+        if args.command == "push-scripts":
+            return _cmd_push_scripts(args)
     except PackError as exc:
         print(f"bglx: {exc}", file=sys.stderr)
         return 2
-    except OSError as exc:
+    except (OSError, DeviceError) as exc:
         print(f"bglx: {exc}", file=sys.stderr)
         return 2
     parser.print_help()

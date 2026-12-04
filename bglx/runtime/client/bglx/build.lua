@@ -5,4 +5,5 @@ return {
   game = "unknown",
   menu = true,
   verbose = false,
+  external = true,
 }

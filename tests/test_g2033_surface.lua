@@ -37,6 +37,11 @@ local by_id = {}
 for _, feature in ipairs(S.features) do by_id[feature.id] = feature end
 check("god feature", by_id.god and by_id.god.kind == "toggle")
 check("invincible action", by_id.invincible_buff and by_id.invincible_buff.kind == "action")
+check("surface has no panel before register", S.panel == nil)
+
+local registered = X.register_features(S.features)
+check("register_features", #registered >= 8)
+check("register_features rows", #X.menu.rows() >= 8)
 
 local function last_packet()
   return M.sent[#M.sent]
