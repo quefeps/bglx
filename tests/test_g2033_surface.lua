@@ -105,6 +105,43 @@ check("getKill request", last_packet().pid == "getKill")
 Lib.emitEvent(Event.EVENT_RANK_INFO_UPDATE, { userId = 123, advance = 7 })
 check("getKill callback", got and got.userId == 123 and got.advance == 7)
 
+S.actions.grant_privilege("atkPlus")
+check("privilege", last_packet().pid == "EntityValue" and last_packet().key == "atkPlus" and last_packet().value == true)
+
+S.actions.set_boss_hurt(9999)
+check("boss hurt", last_packet().pid == "EntityValue" and last_packet().key == "bossHurt" and last_packet().isBigInteger == true)
+
+S.actions.set_arena_score(500, 600)
+check("arena score", last_packet().pid == "EntityValue" and last_packet().key == "arenaMarchScore")
+
+S.actions.set_damage(500, 600)
+check("damage", last_packet().pid == "EntityValue" and last_packet().key == "dmgRealPlu" and last_packet().value == 600)
+
+S.actions.clear_activity_cooldown()
+check("activity cooldown", last_packet().pid == "EntityValue" and last_packet().key == "activityKeyTime" and type(last_packet().value) == "table")
+
+S.actions.reset_monster_reward()
+check("monster reward", last_packet().pid == "EntityValue" and last_packet().key == "monsterRewardStatus")
+
+S.actions.broadcast("hello")
+check("broadcast", last_packet().pid == "ChatMessage" and last_packet().msg == "hello")
+
+S.actions.exit_arena(200)
+check("exit arena", last_packet().pid == "ExitArena" and last_packet().objId == 200)
+
+S.actions.rank_data("mainRank", 1, 1, 5)
+check("rank data", last_packet().pid == "GetRankFullData" and last_packet().len == 5)
+
+local before_lottery = #M.sent
+S.actions.lottery(2)
+M.advance(600)
+local draws = 0
+for index = before_lottery + 1, #M.sent do
+  if M.sent[index].pid == "sendLotteryRequest" then draws = draws + 1 end
+end
+check("lottery", draws >= 2, draws)
+S.actions.stop_loop("lottery")
+
 S.actions.god(true)
 check("god on", last_packet().value == 0 and S.state.god == true)
 S.actions.god(false)
