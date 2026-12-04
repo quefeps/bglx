@@ -12,6 +12,7 @@ local lua_root = arg[1] or error("missing lua root")
 local repo_root = arg[2] or "."
 local mode = arg[3] or "plugin"
 local game_root = arg[4] or error("missing game root")
+local expected_game = arg[5] or "g2041"
 
 local M = dofile(repo_root .. "/tests/host_g2041.lua")
 M.install({ strict = true })
@@ -59,7 +60,7 @@ M.advance(300)
 
 check("bglx loaded", X ~= nil)
 check("global set", rawget(_G, "bglx") == X)
-check("game id", X.game == "g2041", X.game)
+check("game id", X.game == expected_game, X.game)
 check("ready", X.diagnostics().ready == true)
 check("ui ready", X.diagnostics().ui_ready == true)
 check("quiet", M.lib_logs == 0, M.lib_logs)

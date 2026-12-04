@@ -92,6 +92,14 @@ function M.attach(parent, widget)
   return util.setter(parent, "AddChildWindow", widget)
 end
 
+function M.detach(parent, widget)
+  if not parent or not widget then return false end
+  if util.setter(parent, "RemoveChildWindow1", widget) then return true end
+  if util.setter(parent, "RemoveChildWindow", widget) then return true end
+  if util.setter(parent, "RemoveChild", widget) then return true end
+  return false
+end
+
 function M.top(widget, level)
   if not widget then return end
   util.setter(widget, "SetAlwaysOnTop", true)

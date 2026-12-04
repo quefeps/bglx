@@ -67,6 +67,7 @@ class G2041PackageTests(unittest.TestCase):
                 str(REPO),
                 mode,
                 str(game_root),
+                "g2041",
             ],
             capture_output=True,
             text=True,
