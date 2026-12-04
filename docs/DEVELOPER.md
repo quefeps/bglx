@@ -1,7 +1,8 @@
 # Developer guide
 
 This is the shortest path from a Lua idea to something running in an engine2
-game.
+game. For the code map, see [ARCHITECTURE.md](ARCHITECTURE.md); for naming and
+formatting rules, see [STYLE.md](STYLE.md).
 
 ## 1. Install the tool
 

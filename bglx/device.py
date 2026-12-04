@@ -12,14 +12,12 @@ import subprocess
 from dataclasses import dataclass
 from pathlib import Path
 
+from .errors import DeviceError
+
 PACKAGE_IDS = (
     "com.sandboxol.blockymods.channel.official",
     "com.sandboxol.blockymods",
 )
-
-
-class DeviceError(RuntimeError):
-    pass
 
 
 @dataclass

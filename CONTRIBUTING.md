@@ -50,6 +50,9 @@ if the API shape really differs.
 
 ## Style
 
+See [docs/STYLE.md](docs/STYLE.md) for the full naming, formatting and testing
+rules.
+
 - Two-space Lua indentation.
 - Local functions below the data they use.
 - Comments explain *why*, not *what*.

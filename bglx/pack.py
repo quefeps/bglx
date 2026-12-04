@@ -17,6 +17,8 @@ import zipfile
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from .errors import PackError
+
 VERSION = "0.1.0"
 RUNTIME_DIR = Path(__file__).resolve().parent / "runtime"
 RUNTIME_REL = Path("client/bglx")
@@ -34,10 +36,6 @@ ENGINE2_MARKERS = (
     "all_configs.lbc",
     "lua/client/ui/init.lua",
 )
-
-
-class PackError(RuntimeError):
-    pass
 
 
 @dataclass

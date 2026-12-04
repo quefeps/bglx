@@ -11,13 +11,13 @@ from . import __version__
 from .audit import audit_directory, audit_package
 from .device import (
     PACKAGE_IDS,
-    DeviceError,
     build_plan,
     build_push_scripts_plan,
     execute_commands,
     execute_plan,
 )
-from .pack import PackError, eject, inject, list_info, verify
+from .errors import BglxError
+from .pack import eject, inject, list_info, verify
 
 INSTALL_HINT = (
     "copy the output over the game zip in:\n"
@@ -281,10 +281,7 @@ def main(argv: list[str] | None = None) -> int:
             return _cmd_install(args)
         if args.command == "push-scripts":
             return _cmd_push_scripts(args)
-    except PackError as exc:
-        print(f"bglx: {exc}", file=sys.stderr)
-        return 2
-    except (OSError, DeviceError) as exc:
+    except (BglxError, OSError) as exc:
         print(f"bglx: {exc}", file=sys.stderr)
         return 2
     parser.print_help()

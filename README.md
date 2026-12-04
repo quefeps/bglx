@@ -297,6 +297,8 @@ docs/                  API, injection, vectors, compatibility and detection note
 | Guide | What it covers |
 |---|---|
 | [API](docs/API.md) | every public `bglx` call, with examples |
+| [Architecture](docs/ARCHITECTURE.md) | module map, data flow and where changes belong |
+| [Style](docs/STYLE.md) | naming, formatting and testing rules |
 | [Injection](docs/INJECTION.md) | the exact loader path and why it works |
 | [Vectors](docs/VECTORS.md) | plugin, client and external script modes |
 | [Compatibility](docs/COMPATIBILITY.md) | the 31-pack test corpus |

@@ -11,7 +11,8 @@ import tempfile
 import zipfile
 from pathlib import Path
 
-from .pack import PackError, infer_game_id, inject, is_engine2, verify
+from .errors import PackError
+from .pack import infer_game_id, inject, is_engine2, verify
 
 # From engine2-packs/01 Runtime Archetypes.md.
 ARCHETYPES = {
