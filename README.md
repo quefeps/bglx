@@ -205,6 +205,10 @@ premade/
     init.lua
     README.md
     FINDINGS.md
+  g2021/
+    init.lua
+    panel.lua
+    README.md
 ```
 
 `premade/g2033` is a surface for Anime Fighting Simulator. It exposes

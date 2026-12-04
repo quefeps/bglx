@@ -30,6 +30,10 @@ and checks that `bglx.g2033` exists without creating a panel.
 `tests/test_g2033_surface.lua` exercises the surface on its own: packets,
 features, the player list, the kill lookup and `stop_all()`.
 
+`tests/test_g2021_surface.lua` checks the Blocky Dungeons zero-price box path,
+the buff packets and the currency probe. `tests/test_g2021.py` injects
+`premade/g2021` into the real g2021 zip and verifies it.
+
 `tests/test_runtime.lua` runs the runtime against the same host without touching
 a zip:
 
