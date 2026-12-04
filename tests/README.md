@@ -41,3 +41,12 @@ $BGLX_LUA tests/test_runtime.lua .
 The host is intentionally small. It mirrors the g2041 API shape (`Frame`,
 `Text`, `Button`, `World.Timer`, `Lib.subscribeKeyDownEvent`, `Me.sendPacket`).
 It is not a replacement for a real room test.
+
+`tests/test_all_packs.py` audits the local 31-pack corpus at
+`../engine2-packs-work/zips`. The fast pass classifies every zip. Set
+`BGLX_ALL_PACKS=1` to inject and verify a temporary copy of all 31.
+
+`tests/test_injection_chain.py` loads the real engine2
+`common/plugin_manager.lua` from the local engine source, points it at an
+injected mini package and checks that the plugin runs before the game
+`lua/main.lua`. Set `BGLX_ENGINE_SRC` if the source tree is elsewhere.

@@ -105,6 +105,24 @@ function M.install(opts)
     end,
   }
 
+  local game_root = opts.game_root or "."
+  _G.Root = {
+    Instance = function()
+      return {
+        getGamePath = function() return game_root .. "/" end,
+      }
+    end,
+  }
+  _G.loadLua = function(name, search)
+    local path = package.searchpath(name, search)
+    if not path then return nil end
+    local file = io.open(path, "rb")
+    if not file then return nil end
+    local data = file:read("*a")
+    file:close()
+    return path, data
+  end
+
   _G.UIEvent = {
     EventButtonClick = "ButtonClick",
     EventWindowClick = "WindowClick",
