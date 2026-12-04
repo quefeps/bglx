@@ -12,6 +12,27 @@ local M = {}
 local counter = 0
 local made = 0
 
+-- Scripts can replace any of these values or call set_theme with a partial
+-- table. The default panel keeps its own palette; custom panels use this.
+M.theme = {
+  panel_background = "0.03 0.05 0.09 0.94",
+  button_background = "0.10 0.13 0.18 0.96",
+  text = { 1, 1, 1, 1 },
+  title = { 0.35, 0.82, 1, 1 },
+  muted = { 0.64, 0.68, 0.74, 1 },
+  on = { 0.24, 0.84, 0.46, 1 },
+  off = { 0.58, 0.62, 0.68, 1 },
+  action = { 0.36, 0.72, 1, 1 },
+  title_scale = 1.35,
+  body_scale = 0.9,
+}
+
+function M.set_theme(values)
+  if type(values) ~= "table" then return M.theme end
+  for key, value in pairs(values) do M.theme[key] = value end
+  return M.theme
+end
+
 local function manager()
   local value = GUIWindowManager and GUIWindowManager.instance
   if type(value) == "function" then
@@ -103,7 +124,7 @@ end
 function M.top(widget, level)
   if not widget then return end
   util.setter(widget, "SetAlwaysOnTop", true)
-  util.setter(widget, "SetLevel", level or 99990)
+  util.setter(widget, "SetLevel", level or 999990)
   util.setter(widget, "SetVisible", true)
 end
 
@@ -145,10 +166,10 @@ function M.text(parent, label, x, y, width, height, opts)
   if not widget then return nil end
 
   M.set_text(widget, label)
-  M.set_color(widget, opts.color or { 1, 1, 1, 1 })
-  util.setter(widget, "SetTextScale", opts.scale or 1)
+  M.set_color(widget, opts.color or M.theme.text)
+  util.setter(widget, "SetTextScale", opts.scale or M.theme.body_scale)
   util.setter(widget, "SetTouchable", false)
-  M.top(widget, opts.level or 99999)
+  M.top(widget, opts.level or 999999)
   M.area(widget, x, y, width, height)
   M.attach(parent, widget)
   return widget
@@ -162,6 +183,16 @@ function M.apply_image(widget, image)
   util.setter(widget, "SetPushedImage", image)
   util.setter(widget, "SetProperty", "NormalImage", image)
   util.setter(widget, "SetProperty", "PushedImage", image)
+end
+
+-- Subscribe to a native widget event without assuming the event table is
+-- complete. Some builds expose touch events but not every enum.
+function M.on_touch(widget, event, fn)
+  if not widget or not event or type(fn) ~= "function" then return false end
+  local ok, subscribe = pcall(function() return widget.subscribe end)
+  if not ok or type(subscribe) ~= "function" then return false end
+  local called = pcall(subscribe, widget, event, fn)
+  return called
 end
 
 function M.on_click(button, fn)
@@ -213,14 +244,15 @@ function M.button(parent, label, x, y, width, height, on_click, opts)
   if not widget then return nil end
 
   M.set_text(widget, label)
-  M.set_color(widget, opts.color or { 1, 1, 1, 1 })
-  util.setter(widget, "SetTextScale", opts.scale or 1)
+  M.set_color(widget, opts.color or M.theme.text)
+  util.setter(widget, "SetTextScale", opts.scale or M.theme.body_scale)
   util.setter(widget, "SetTouchable", true)
+  M.set_prop(widget, "MousePassThroughEnabled", "false")
   M.set_prop(widget, "BackgroundEnabled", "true")
-  M.set_prop(widget, "BackgroundColor", opts.background or "0.10 0.13 0.18 0.96")
+  M.set_prop(widget, "BackgroundColor", opts.background or M.theme.button_background)
   M.apply_image(widget, opts.image)
   if opts.draw_color then M.set_draw_color(widget, opts.draw_color) end
-  M.top(widget, opts.level or 99995)
+  M.top(widget, opts.level or 999995)
   M.area(widget, x, y, width, height)
   M.on_click(widget, on_click)
   M.attach(parent, widget)
@@ -234,11 +266,73 @@ function M.panel(opts)
 
   M.set_prop(widget, "FrameEnabled", "true")
   M.set_prop(widget, "BackgroundEnabled", "true")
-  M.set_prop(widget, "BackgroundColor", opts.background or "0.03 0.05 0.09 0.94")
-  M.top(widget, opts.level or 99990)
+  M.set_prop(widget, "BackgroundColor", opts.background or M.theme.panel_background)
+  util.setter(widget, "SetTouchable", true)
+  M.set_prop(widget, "MousePassThroughEnabled", "false")
+  M.top(widget, opts.level or 999990)
   M.area(widget, opts.x or 40, opts.y or 120, opts.width or 420, opts.height or 260)
   M.attach(M.root(), widget)
   return widget
+end
+
+function M.image(parent, source, x, y, width, height, opts)
+  opts = opts or {}
+  local widget = M.make({ "StaticImage", "Image" }, opts.name or M.unique("image"))
+  if not widget then return nil end
+  util.setter(widget, "SetImage", source)
+  M.set_prop(widget, "Image", source)
+  if opts.color then M.set_draw_color(widget, opts.color) end
+  util.setter(widget, "SetTouchable", opts.touchable and true or false)
+  M.top(widget, opts.level or 999999)
+  M.area(widget, x, y, width, height)
+  M.attach(parent, widget)
+  return widget
+end
+
+-- Delta-based drag helper for a custom window. move(dx, dy, active) receives
+-- the movement since touch-down; the caller updates its own panel area.
+function M.drag(handle, move, finish)
+  if not handle or type(move) ~= "function" then return false end
+  local start
+  M.on_touch(handle, UIEvent and UIEvent.EventWindowTouchDown, function(_, dx, dy)
+    start = { dx = dx, dy = dy }
+    pcall(move, 0, 0, true)
+  end)
+  M.on_touch(handle, UIEvent and UIEvent.EventWindowTouchMove, function(_, dx, dy)
+    if not start then return end
+    pcall(move, dx - start.dx, dy - start.dy, true)
+  end)
+  local function stop()
+    if not start then return end
+    start = nil
+    if type(finish) == "function" then pcall(finish) end
+  end
+  M.on_touch(handle, UIEvent and UIEvent.EventWindowTouchUp, stop)
+  M.on_touch(handle, UIEvent and UIEvent.EventMotionRelease, stop)
+  return true
+end
+
+-- Place a widget against one of the screen edges. width/height are optional
+-- and default to the widget's current size when the engine can report it.
+function M.anchor(widget, corner, margin, width, height)
+  if not widget then return false end
+  local screen_w, screen_h = M.size()
+  margin = tonumber(margin) or 16
+  local size
+  local ok, value = pcall(function() return widget:GetPixelSize() end)
+  if ok and value then size = value end
+  width = tonumber(width) or (size and (size.x or size.width)) or 320
+  height = tonumber(height) or (size and (size.y or size.height)) or 220
+  corner = tostring(corner or "top-right")
+  local x, y = margin, margin
+  if corner:find("right") then x = screen_w - width - margin end
+  if corner:find("bottom") then y = screen_h - height - margin end
+  if corner == "center" then
+    x = math.floor((screen_w - width) / 2)
+    y = math.floor((screen_h - height) / 2)
+  end
+  M.area(widget, x, y, width, height)
+  return x, y
 end
 
 function M.created()

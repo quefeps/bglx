@@ -199,6 +199,50 @@ tap.off()
 Calls `Me:sendPacket(packet, resp)` with the usual nil/type guards. Returns
 `true` when the engine call was made without a Lua error.
 
+## Custom UI
+
+`bglx.ui` is the shared widget layer. It wraps the engine's older `Frame`/`Text`
+types and the newer `Layout`/`StaticText` types, so a custom panel can target
+both without a pile of `pcall`s.
+
+```lua
+bglx.ui_ready(function()
+  local ui = bglx.ui
+  ui.set_theme({ title = { 1, 0.7, 0.2, 1 } })
+
+  local panel = ui.panel({
+    name = "my_panel",
+    x = 40, y = 120, width = 360, height = 280,
+    background = "0.04 0.06 0.10 0.96",
+  })
+  ui.text(panel, "MY PANEL", 18, 10, 220, 32, { color = ui.theme.title })
+  ui.button(panel, "run", 18, 60, 120, 40, function()
+    bglx.log("custom button")
+  end)
+end)
+```
+
+| Call | Purpose |
+|---|---|
+| `ui.theme` / `ui.set_theme(t)` | shared colors and scales for custom widgets |
+| `ui.panel(opts)` | background frame with optional `x`, `y`, `width`, `height` |
+| `ui.text(parent, text, x, y, w, h, opts)` | label |
+| `ui.button(parent, label, x, y, w, h, fn, opts)` | clickable button |
+| `ui.image(parent, source, x, y, w, h, opts)` | `StaticImage` / `Image` |
+| `ui.area(widget, x, y, w, h)` | move or resize a widget |
+| `ui.anchor(widget, corner, margin, w, h)` | place against an edge or center |
+| `ui.drag(handle, move, finish)` | delta-based drag for a custom window |
+| `ui.on_touch(widget, event, fn)` | guarded native touch/event subscription |
+| `ui.on_click(widget, fn)` | debounced click binding |
+| `ui.top(widget, level)` | always-on-top and level |
+| `ui.set_visible`, `ui.set_text`, `ui.set_color` | small setters |
+
+`ui.drag` reports the distance from the touch-down point. Keep your own base
+`x/y` and call `ui.area` on each move. The default panel uses the same native
+touch events and can be moved with its `move` button or by dragging its
+background. Put the panel away from the movement joystick; the default anchor is
+the right side.
+
 ## External scripts
 
 ### `bglx.external.scripts_dir()`

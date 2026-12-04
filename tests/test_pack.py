@@ -64,6 +64,7 @@ class PackTests(unittest.TestCase):
                 self.assertIn("toggle", index)
                 build = zf.read("plugin/bglx/lua/client/bglx/build.lua").decode()
                 self.assertIn('game = "g2052"', build)
+                self.assertIn('vector = "plugin"', build)
                 self.assertEqual(zf.read("lua/main.lua"), original["lua/main.lua"])
 
                 checksums = zf.read("checksums.md5").decode()

@@ -10,6 +10,9 @@ local X
 local state = {
   built = false,
   page = 1,
+  x = 0,
+  y = 0,
+  anchor = 1,
   page_size = 8,
   panel = nil,
   launcher = nil,
@@ -137,14 +140,50 @@ function M.refresh()
   end
 end
 
+local function clamp(value, low, high)
+  if high < low then high = low end
+  if value < low then return low end
+  if value > high then return high end
+  return value
+end
+
+function M.place(x, y)
+  if not state.panel then return end
+  local screen_w, screen_h = X.ui.size()
+  state.x = clamp(math.floor(tonumber(x) or state.x), 0, screen_w - state.width)
+  state.y = clamp(math.floor(tonumber(y) or state.y), 0, screen_h - state.height)
+  X.ui.area(state.panel, state.x, state.y, state.width, state.height)
+end
+
+local function bind_drag()
+  local drag
+  X.ui.on_touch(state.panel, UIEvent and UIEvent.EventWindowTouchDown, function(_, dx, dy)
+    drag = { x = state.x, y = state.y, dx = dx, dy = dy }
+  end)
+  X.ui.on_touch(state.panel, UIEvent and UIEvent.EventWindowTouchMove, function(_, dx, dy)
+    if not drag then return end
+    M.place(drag.x + (dx - drag.dx), drag.y + (dy - drag.dy))
+  end)
+  local function stop()
+    drag = nil
+  end
+  X.ui.on_touch(state.panel, UIEvent and UIEvent.EventWindowTouchUp, stop)
+  X.ui.on_touch(state.panel, UIEvent and UIEvent.EventMotionRelease, stop)
+end
+
 local function build_window()
-  local screen_w = X.ui.size()
+  local screen_w, screen_h = X.ui.size()
+  -- Default to the top centre. The joystick lives on the left and the skill
+  -- buttons on the right, so the top centre is the only region that does not
+  -- cover either control cluster.
   local x = math.max(16, math.floor((screen_w - state.width) / 2))
+  local y = 80
+  state.x, state.y = x, y
 
   state.panel = X.ui.panel({
     name = "bglx_panel",
     x = x,
-    y = 140,
+    y = y,
     width = state.width,
     height = state.height,
     background = COL.bg,
@@ -163,6 +202,14 @@ local function build_window()
     scale = 0.78,
   })
 
+  X.ui.button(state.panel, "move", state.width - 174, 10, 60, 32, function()
+    M.cycle_position()
+  end, {
+    name = "bglx_move",
+    color = COL.muted,
+    background = "0.07 0.09 0.13 0.92",
+    scale = 0.68,
+  })
   X.ui.button(state.panel, "run", state.width - 102, 10, 44, 32, function()
     if type(X.open_executor) == "function" then X.open_executor() end
   end, {
@@ -208,7 +255,7 @@ local function build_window()
     scale = 0.72,
   })
 
-  state.launcher = X.ui.button(X.ui.root(), "bglx", 18, 270, 72, 34, function()
+  state.launcher = X.ui.button(X.ui.root(), "bglx", math.max(16, math.floor((screen_w - 72) / 2)), 64, 72, 34, function()
     if X.ui.is_visible(state.panel) then M.close() else M.open() end
   end, {
     name = "bglx_launcher",
@@ -217,6 +264,7 @@ local function build_window()
     scale = 0.95,
   })
 
+  bind_drag()
   state.built = true
   return true
 end
@@ -230,6 +278,22 @@ function M.rows()
   return out
 end
 
+function M.cycle_position()
+  local screen_w, screen_h = X.ui.size()
+  local margin = 16
+  local anchors = {
+    function() return math.floor((screen_w - state.width) / 2), 80 end,
+    function() return margin, 80 end,
+    function() return screen_w - state.width - margin, 80 end,
+    function() return screen_w - state.width - margin, screen_h - state.height - margin end,
+    function() return margin, screen_h - state.height - margin end,
+  }
+  state.anchor = state.anchor + 1
+  if state.anchor > #anchors then state.anchor = 1 end
+  local x, y = anchors[state.anchor]()
+  M.place(x, y)
+end
+
 function M.open()
   if not state.built then
     if not build_window() then return end
@@ -237,11 +301,13 @@ function M.open()
   X.ui.set_visible(state.panel, true)
   X.ui.set_visible(state.launcher, false)
   M.refresh()
+  if type(X.emit) == "function" then X.emit("menu.visibility", true) end
 end
 
 function M.close()
   if state.panel then X.ui.set_visible(state.panel, false) end
   if state.launcher then X.ui.set_visible(state.launcher, true) end
+  if type(X.emit) == "function" then X.emit("menu.visibility", false) end
 end
 
 function M.toggle()

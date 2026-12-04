@@ -22,7 +22,7 @@ Unofficial. Not affiliated with Sandboxol or Blockman GO. Use at your own risk.
 This is a working base layer. The packer and runtime are tested against real
 engine2 packages in a headless host, and the plugin path has loaded in a live
 g2033 room. The live run covered the plugin entry, runtime boot, an external
-script, the 21-feature g2033 surface, the menu and the executor. Individual
+script, the g2033 surface, the menu and the executor. Individual
 server actions still need their own live checks.
 
 Working:
@@ -84,8 +84,10 @@ bglx install g2041.zip --script my-script.lua --game-id g2041 --dry-run
 Some installs use `com.sandboxol.blockymods` without `.channel.official`. The
 folder name and the zip name must match the game id.
 
-Enter the room again. A `bglx` button appears on the left side. Tap it to open
-the panel. Use `--no-menu` if you want the scripts without a visible panel.
+Enter the room again. A `bglx` button appears at the top center. Tap it to open
+the panel. Drag the panel background to move it, or use the `move` button to
+cycle through top center, left, right and the bottom corners. Use `--no-menu` if you want the scripts
+without a visible panel.
 
 ## Injection modes
 
@@ -117,7 +119,8 @@ Neither mode edits `lua/main.lua` or `lua/script_client/main.lua`. That matters
 when the entries are Lua 5.3 bytecode.
 
 The full loader chain, source references and failure points are in
-[docs/INJECTION.md](docs/INJECTION.md). The developer workflow is in
+[docs/INJECTION.md](docs/INJECTION.md). The vector table is in
+[docs/VECTORS.md](docs/VECTORS.md); the developer workflow is in
 [docs/DEVELOPER.md](docs/DEVELOPER.md).
 
 ## External scripts

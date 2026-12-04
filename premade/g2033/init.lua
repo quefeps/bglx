@@ -173,6 +173,298 @@ function S.actions.players()
   return out
 end
 
+local function distance(a, b)
+  if type(a) ~= "table" or type(b) ~= "table" then return nil end
+  local dx = (tonumber(a.x) or 0) - (tonumber(b.x) or 0)
+  local dy = (tonumber(a.y) or 0) - (tonumber(b.y) or 0)
+  local dz = (tonumber(a.z) or 0) - (tonumber(b.z) or 0)
+  return dx * dx + dy * dy + dz * dz
+end
+
+function S.actions.nearest_player()
+  local me = call(Me, "getPosition")
+  local best, best_distance = nil, nil
+  for _, player in ipairs(S.actions.players()) do
+    if player.is_player and not player.is_main then
+      local d = distance(me, player.pos)
+      if d and (best_distance == nil or d < best_distance) then
+        best, best_distance = player, d
+      end
+    end
+  end
+  return best
+end
+
+function S.actions.find_player(target)
+  if type(target) == "table" then return target end
+  for _, player in ipairs(S.actions.players()) do
+    if target == nil and player.is_player and not player.is_main then return player end
+    if tostring(player.obj_id) == tostring(target) or player.name == target then return player end
+  end
+  return nil
+end
+
+local function target_id(target)
+  if type(target) == "number" or type(target) == "string" then return target end
+  if type(target) == "table" then
+    return target.obj_id or target.objId or target.id
+  end
+  local nearest = S.actions.nearest_player()
+  return nearest and nearest.obj_id or nil
+end
+
+function S.actions.cast_skill(name, packet)
+  if type(name) ~= "string" then return false end
+  packet = packet or {}
+  packet.pid = "CastSkill"
+  packet.name = name
+  bglx.send(packet)
+  return true
+end
+
+-- player_skill_11_1_hit is a shipped MeleeAttack with a 5.4 damage multiplier.
+-- The server MeleeAttack handler only checks canAttack, not distance, so a
+-- target id is enough.
+function S.actions.attack_player(target, hits)
+  local id = target_id(target)
+  if id == nil then return false end
+  hits = math.max(1, math.min(tonumber(hits) or 1, 20))
+  local target_info = S.actions.find_player(id)
+  local me_pos = call(Me, "getPosition")
+  local target_pos = target_info and target_info.pos or nil
+  local function hit()
+    S.actions.cast_skill("myplugin/player_skill_11_1_hit", {
+      targetID = id,
+      fromID = Me and Me.objID or nil,
+      startPos = me_pos,
+      targetPos = target_pos,
+    })
+  end
+  hit()
+  for index = 2, hits do
+    bglx.after((index - 1) * 140, hit)
+  end
+  return id
+end
+
+function S.actions.attack_all(hits)
+  for _, player in ipairs(S.actions.players()) do
+    if player.is_player and not player.is_main then
+      S.actions.attack_player(player.obj_id, hits or 2)
+    end
+  end
+end
+
+function S.actions.kill_all(hits)
+  hits = math.max(1, math.min(tonumber(hits) or 12, 30))
+  local count = 0
+  for _, player in ipairs(S.actions.players()) do
+    if player.is_player and not player.is_main then
+      S.actions.attack_player(player.obj_id, hits)
+      count = count + 1
+    end
+  end
+  return count
+end
+
+-- Safe regions add myplugin/buff_invincible, so direct damage is zero there.
+-- MatchArena is the shipped packet that moves another objId into arena. Pull
+-- first, then attack; this is the only honest way to make safe-zone targets
+-- damageable without a server-side value write.
+function S.actions.kill_all_safe(hits)
+  local ids = {}
+  for _, player in ipairs(S.actions.players()) do
+    if player.is_player and not player.is_main then
+      ids[#ids + 1] = player.obj_id
+      S.actions.match_arena(player.obj_id, true)
+    end
+  end
+  bglx.after(1800, function()
+    for _, id in ipairs(ids) do
+      S.actions.attack_player(id, hits or 12)
+    end
+  end)
+  return #ids
+end
+
+function S.actions.send_all_to_gauntlet(activity_type)
+  for _, player in ipairs(S.actions.players()) do
+    if player.is_player and not player.is_main then
+      S.actions.confirm_gauntlet(activity_type or 1, player.obj_id)
+    end
+  end
+end
+
+function S.actions.kill_aura(on)
+  on = on and true or false
+  if S.state.kill_aura == on then return end
+  S.state.kill_aura = on
+  if not on then
+    S.actions.stop_loop("kill_aura")
+    return
+  end
+  S.actions.loop("kill_aura", 400, function()
+    local player = S.actions.nearest_player()
+    if player then S.actions.attack_player(player.obj_id, 1) end
+  end)
+end
+
+-- MatchArena takes any objId in the shipped handler. It is the reliable way to
+-- pull another player out of a safe region, because direct damage is reduced to
+-- zero by the safe-region invincible buff.
+function S.actions.send_to_arena(target, enter_now)
+  local id = target_id(target)
+  if id == nil then return false end
+  S.actions.match_arena(id, enter_now ~= false)
+  return id
+end
+
+function S.actions.send_to_gauntlet(target, activity_type)
+  local id = target_id(target)
+  if id == nil then return false end
+  S.actions.confirm_gauntlet(activity_type or 1, id)
+  return id
+end
+
+function S.actions.send_all_to_arena()
+  for _, player in ipairs(S.actions.players()) do
+    if player.is_player and not player.is_main then
+      S.actions.match_arena(player.obj_id, true)
+    end
+  end
+end
+
+function S.actions.arena_kill(target, hits)
+  local id = S.actions.send_to_arena(target, true)
+  if id == nil then return false end
+  bglx.after(1200, function()
+    S.actions.attack_player(id, hits or 8)
+  end)
+  return id
+end
+
+-- The paid gcube packs in payShop.csv are itemId 2001..2005. Their four equip
+-- ids are in Equip.csv, and ExchangeEquip creates an item for free when the
+-- account does not own it yet.
+S.paid_packs = {
+  { id = 2001, name = "Naruto", equips = { 3101, 3201, 3301, 3401 } },
+  { id = 2002, name = "JiaoDong", equips = { 3102, 3202, 3302, 3402 } },
+  { id = 2003, name = "Oermat", equips = { 3103, 3203, 3303, 3403 } },
+  { id = 2004, name = "BaoHao", equips = { 3104, 3204, 3304, 3404 } },
+  { id = 2005, name = "LvGu", equips = { 3105, 3205, 3305, 3405 } },
+}
+
+function S.actions.free_pack(pack_id)
+  local pack
+  for _, entry in ipairs(S.paid_packs) do
+    if entry.id == tonumber(pack_id) then pack = entry; break end
+  end
+  if not pack then return false end
+  for _, id in ipairs(pack.equips) do
+    S.actions.exchange_equip("myplugin/equip_" .. tostring(id))
+  end
+  return true
+end
+
+function S.actions.free_all_packs()
+  for _, entry in ipairs(S.paid_packs) do
+    S.actions.free_pack(entry.id)
+  end
+  return true
+end
+
+function S.actions.free_gcube_shop()
+  S.actions.free_all_packs()
+  S.actions.grant_all_privileges()
+  S.actions.claim_all_recharge()
+end
+
+function S.actions.teleport_player(target, enter_now)
+  return S.actions.send_to_arena(target, enter_now)
+end
+
+function S.actions.teleport_all()
+  S.actions.send_all_to_arena()
+end
+
+function S.actions.spawn_kill(target, hits)
+  return S.actions.arena_kill(target, hits)
+end
+
+local function call_args(entity, method, ...)
+  if entity == nil or type(entity[method]) ~= "function" then return nil end
+  local ok, value = pcall(entity[method], entity, ...)
+  return ok and value or nil
+end
+
+-- ExchangeEquip gives the item, sellEquip pays its configured price. Item 2450
+-- is the high-price equip used by the old g2033 panel for this cycle.
+function S.actions.sell_equip(item_id, equip_type)
+  equip_type = equip_type or 4
+  local items = call_args(Me, "getEquip", equip_type)
+  if type(items) ~= "table" then return false end
+  local ids = {}
+  local found = false
+  for key, item in pairs(items) do
+    local id = type(item) == "table" and (item.itemId or item.id) or item
+    if tostring(id) == tostring(item_id) then
+      ids[tostring(key)] = true
+      found = true
+    end
+  end
+  if not found then return false end
+  bglx.send({ pid = "sellEquip", type = equip_type, ids = ids })
+  return true
+end
+
+function S.actions.free_gold(rounds)
+  rounds = math.max(1, math.min(tonumber(rounds) or 1, 20))
+  for index = 1, rounds do
+    bglx.after((index - 1) * 1600, function()
+      S.actions.exchange_equip("myplugin/equip_2450")
+      bglx.after(700, function()
+        S.actions.sell_equip(2450, 4)
+      end)
+    end)
+  end
+end
+
+function S.actions.gold_farm(on)
+  on = on and true or false
+  if S.state.gold_farm == on then return end
+  S.state.gold_farm = on
+  if not on then
+    S.actions.stop_loop("gold_farm")
+    return
+  end
+  S.actions.loop("gold_farm", 1600, function()
+    S.actions.exchange_equip("myplugin/equip_2450")
+    bglx.after(700, function()
+      S.actions.sell_equip(2450, 4)
+    end)
+  end)
+end
+
+-- The shipped rechargeAward handler does not compare awardStatus with the real
+-- recharge. awardStatus -1 re-runs the reward rows, including the paid skins.
+function S.actions.claim_all_recharge()
+  for award_type = 1, 6 do
+    S.actions.claim_recharge(award_type, -1)
+  end
+end
+
+function S.actions.max_stats()
+  local huge = "999999,99"
+  for _, key in ipairs({ "atk", "hp", "curHp", "maxHp", "agility", "speed" }) do
+    set_big(key, huge)
+  end
+end
+
+function S.actions.kill_nearest(hits)
+  return S.actions.attack_player(nil, hits or 3)
+end
+
+
 --------------------------------------------------------------- timers / loops
 
 function S.actions.loop(name, ms, fn)
@@ -535,6 +827,34 @@ S.buffs = {
   { name = "myplugin/buff_jump3", label = "Jump 3", effect = "jump and gravity override", risk = "medium" },
 }
 
+S.experimental = {
+  kill_aura = S.actions.kill_aura,
+  kill_all_safe = S.actions.kill_all_safe,
+  arena_kill = S.actions.arena_kill,
+  send_to_arena = S.actions.send_to_arena,
+  send_all_to_arena = S.actions.send_all_to_arena,
+  send_to_gauntlet = S.actions.send_to_gauntlet,
+  send_all_to_gauntlet = S.actions.send_all_to_gauntlet,
+}
+
+S.capabilities = {
+  kill_all = {
+    packet = "CastSkill",
+    skill = "myplugin/player_skill_11_1_hit",
+    transport = "MeleeAttack targetID",
+    constraint = "target must be attackable; safe-region hurtSub is zero",
+  },
+  teleport_all = {
+    packet = "MatchArena",
+    transport = "objId of another player",
+    constraint = "the arena process must accept the target",
+  },
+  safe_zone_kill = {
+    packet = "MatchArena then CastSkill",
+    constraint = "pulls the target out of the safe region; no in-place hurtSub bypass",
+  },
+}
+
 --------------------------------------------------------------- feature table
 
 local function toggle(id, label, key, default, apply, hint, risk)
@@ -615,6 +935,26 @@ action("vip_stats", "VIP stat privileges", nil, S.actions.grant_all_privileges,
 action("defense_buff", "Defense 30%", nil, function()
   S.actions.add_buff("myplugin/player_skill_buff_defense")
 end, "addBuff player_skill_buff_defense", "medium")
+
+toggle("gold_farm", "Free gold loop", nil, false, S.actions.gold_farm,
+  "exchange item 2450, then sell it every 1.6s", "high")
+action("free_packs", "Unlock all gcube packs", nil, S.actions.free_all_packs,
+  "ExchangeEquip for the 3101-3405 paid pack items", "high")
+action("free_gcube_shop", "Free gcube shop", nil, S.actions.free_gcube_shop,
+  "packs through ExchangeEquip, privileges, and recharge skins", "high")
+action("claim_all_recharge", "Claim all recharge rewards", nil, S.actions.claim_all_recharge,
+  "awardType 1..6 with awardStatus -1", "medium")
+action("max_stats", "Max stats", nil, S.actions.max_stats,
+  "writes the client-writable BigInteger stat fields", "high")
+action("attack_nearest", "Attack nearest player", nil, function()
+  S.actions.attack_player(nil, 3)
+end, "three MeleeAttack casts on the nearest player", "high")
+action("attack_all", "Attack all players", nil, function()
+  S.actions.attack_all(2)
+end, "two MeleeAttack casts on every other player", "high")
+action("kill_all", "Kill all (outside safe)", nil, function()
+  S.actions.kill_all(12)
+end, "12 player_skill_11_1_hit casts on every other player; safe regions still block", "high")
 
 -- Expose the surface. No panel is created here.
 bglx.g2033 = S

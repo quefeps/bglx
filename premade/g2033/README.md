@@ -82,8 +82,29 @@ The default features are:
 | `exercise_reset` | action | none | clears `exerciseTimes` |
 | `activity_cooldown` | action | none | clears `activityKeyTime` |
 | `monster_reward` | action | none | clears `monsterRewardStatus` |
+| `gold_farm` | toggle | none | exchanges item 2450, then sells it every 1.6s |
+| `free_packs` | action | none | `ExchangeEquip` for the five paid gcube pack sets |
+| `free_gcube_shop` | action | none | free packs, VIP privileges and recharge cosmetics |
+| `claim_all_recharge` | action | none | `getRechargeAward` types 1..6 with status -1 |
+| `max_stats` | action | none | writes the BigInteger `atk`, `hp`, `curHp`, `maxHp`, `agility` and `speed` fields |
+| `attack_nearest` | action | none | three `player_skill_11_1_hit` casts on the nearest player |
+| `attack_all` | action | none | two melee casts on every other player |
+| `kill_all` | action | none | 12 melee casts on every other player |
 
 No keys are bound by this file. The `key` field is a suggestion for a panel.
+
+The following experimental actions are direct table calls, not panel rows:
+
+- `kill_aura` attacks the nearest player on a timer.
+- `kill_all_safe` sends every other player to arena and attacks after a delay.
+- `arena_kill` and `spawn_kill` are aliases for the pull-and-attack sequence.
+- `send_to_arena`, `send_all_to_arena`, `send_to_gauntlet` and
+  `send_all_to_gauntlet` use activity processes.
+
+`MatchArena` / `ConfirmGauntlet` return early unless the matching process is
+running. They are not a general teleport. Direct casts also deal zero damage to
+a player with the safe-region invincible buff. Test both conditions before
+calling these reliable.
 
 ## Direct actions
 
@@ -103,14 +124,25 @@ a.watch_ad_intensify()
 a.players()
 a.info()
 a.request_kills({ 123456 }, function(packet) end, 3000)
+a.free_pack(2001)
+a.free_all_packs()
+a.free_gcube_shop()
+a.attack_player(target_obj_id, 5)
+a.send_to_arena(target_obj_id, true)
+a.send_to_gauntlet(target_obj_id, 1)
+a.spawn_kill(target_obj_id, 8)
+a.free_gold(3)
+a.kill_all(12)
+a.kill_all_safe(12)
+a.send_all_to_arena()
 a.stop_all()
 ```
 
 The full packet table and risk notes are in
-[`SERVER-EXPLOITS.md`](SERVER-EXPLOITS.md). The default `features` list leaves
-the grief actions out. `broadcast`, `private_message`, `match_arena`,
-`exit_arena`, `confirm_gauntlet`, `refresh_box`, `rank_data` and `local_rank`
-are direct actions only.
+[`SERVER-EXPLOITS.md`](SERVER-EXPLOITS.md). Some of the features are visible
+grief actions, so `stop_all()` and a room you control are not optional.
+`broadcast`, `private_message`, `refresh_box`, `rank_data` and `local_rank`
+remain direct actions only.
 
 `set_big` uses `BigInteger.Create` when the argument is a number. Pass an
 existing BigInteger table if you already have one. `EntityValue` values for
@@ -144,7 +176,20 @@ These are from the shipped g2033 decompile, not guesswork.
 - `getKill` accepts an unbounded `userIdList` and returns level and kill data for
   any id. The client event is `Event.EVENT_RANK_INFO_UPDATE`.
 - `ExchangeEquip` creates the named equipment before equipping it in the shipped
-  handler. The native item lookup is still the final gate.
+  handler. The native item lookup is still the final gate. The five paid gcube
+  packs are four equips each, so `free_all_packs()` creates 20 items without
+  going through the PayShop checkout.
+- `SyncPayShopOperation` still calls `player:consumeDiamonds`, which is a
+  platform GCube payment. A client cannot make that endpoint free by changing a
+  price or a positive currency field. The surface bypasses the pack contents
+  through `ExchangeEquip` instead.
+- `MatchArena` and `ConfirmGauntlet` look up `packet.objId` with no owner check.
+  A target id moves that player into the activity and out of the safe region.
+- `player_skill_11_1_hit` is a shipped MeleeAttack with a 5.4 multiplier. The
+  server handler does not compare distance, so a target id is enough.
+- Safe regions add `myplugin/buff_invincible`, which sets `hurtSub` to zero.
+  Direct casts into that buff do no damage. `spawn_kill` pulls the target to
+  arena first; it does not bypass the buff in place.
 - `lotteryTimes` is a `ValueDef` number. `sendLotteryRequest` only checks that it
   is positive, so a client write reaches the normal draw path.
 - The base privilege booleans (`atkPlus`, `hpPlus`, `atkAttrPlus`, `hpAttrPlus`,
@@ -162,5 +207,9 @@ and be ineffective in combat.
 
 Use the smallest value that proves the point. Do not leave loops running when
 you are done. `stop_all()` disables the toggles and cancels the loops.
+
+The default panel can be dragged by its background. The `move` button cycles
+through top center, left, right and both bottom corners so it can be moved away from
+the movement pad.
 
 No anti-cheat bypass is included here. This is a packet and value surface.

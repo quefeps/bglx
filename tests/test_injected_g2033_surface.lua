@@ -41,7 +41,7 @@ end
 check("core", X ~= nil)
 check("game", X.game == "g2033", X.game)
 check("surface", type(bglx.g2033) == "table")
-check("surface features", #bglx.g2033.features >= 8)
+check("surface features", #bglx.g2033.features >= 25)
 check("surface no panel", bglx.g2033.panel == nil)
 
 bglx.g2033.actions.set_number("hurtSub", 0)

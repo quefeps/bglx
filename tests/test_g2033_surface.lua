@@ -30,7 +30,7 @@ check("surface compiled", loaded ~= nil, err)
 local S = bglx.g2033
 check("surface table", type(S) == "table")
 check("surface is not global", rawget(_G, "g2033") == nil)
-check("features", type(S.features) == "table" and #S.features >= 8)
+check("features", type(S.features) == "table" and #S.features >= 25)
 check("actions", type(S.actions) == "table")
 
 local by_id = {}
@@ -150,6 +150,90 @@ check("god off", last_packet().value == 1 and S.state.god == false)
 S.actions.stop_all()
 check("stop all state", S.state.fly == false and S.state.train == false and S.state.agility == false)
 check("stop all timers", next(S.timers) == nil)
+
+local nearest = S.actions.nearest_player()
+check("nearest player", nearest and nearest.obj_id == 200, nearest and nearest.obj_id)
+
+local before_attacks = #M.sent
+S.actions.attack_player(200, 2)
+M.advance(400)
+local attacks = 0
+for index = before_attacks + 1, #M.sent do
+  if M.sent[index].pid == "CastSkill" and M.sent[index].name == "myplugin/player_skill_11_1_hit" then
+    attacks = attacks + 1
+  end
+end
+check("attack player", attacks == 2, attacks)
+
+S.actions.send_to_arena(200, true)
+check("send to arena", last_packet().pid == "MatchArena" and last_packet().objId == 200 and last_packet().enterNow == true)
+S.actions.send_all_to_arena()
+check("send all to arena", last_packet().pid == "MatchArena" and last_packet().objId == 200)
+S.actions.send_all_to_gauntlet(1)
+check("send all to gauntlet", last_packet().pid == "ConfirmGauntlet" and last_packet().objId == 200)
+
+local before_kill = #M.sent
+S.actions.kill_all(2)
+M.advance(400)
+local kill_casts = 0
+for index = before_kill + 1, #M.sent do
+  if M.sent[index].pid == "CastSkill" and M.sent[index].targetID == 200 then kill_casts = kill_casts + 1 end
+end
+check("kill all packets", kill_casts == 2, kill_casts)
+
+local before_safe = #M.sent
+S.actions.kill_all_safe(1)
+M.advance(2200)
+local arena_pull = false
+local safe_attack = false
+for index = before_safe + 1, #M.sent do
+  if M.sent[index].pid == "MatchArena" and M.sent[index].objId == 200 then arena_pull = true end
+  if M.sent[index].pid == "CastSkill" and M.sent[index].targetID == 200 then safe_attack = true end
+end
+check("kill all safe pull", arena_pull and safe_attack)
+
+S.actions.send_to_gauntlet(200, 1)
+check("send to gauntlet", last_packet().pid == "ConfirmGauntlet" and last_packet().objId == 200)
+
+S.actions.free_pack(2001)
+local exchange_count = 0
+for index = #M.sent - 3, #M.sent do
+  if M.sent[index].pid == "ExchangeEquip" then exchange_count = exchange_count + 1 end
+end
+check("free pack", exchange_count == 4 and last_packet().fullName == "myplugin/equip_3401")
+
+local before_packs = #M.sent
+S.actions.free_all_packs()
+check("free all packs", #M.sent - before_packs == 20)
+
+local before_recharge = #M.sent
+S.actions.claim_all_recharge()
+check("claim all recharge", #M.sent - before_recharge == 6 and last_packet().awardStatus == -1)
+
+local before_stats = #M.sent
+S.actions.max_stats()
+check("max stats", #M.sent - before_stats == 6 and last_packet().isBigInteger == true)
+
+function Me:getEquip(kind) return { [1] = { itemId = 2450 } } end
+local before_gold = #M.sent
+S.actions.gold_farm(true)
+M.advance(2500)
+local sold = false
+for index = before_gold + 1, #M.sent do
+  if M.sent[index].pid == "sellEquip" and M.sent[index].type == 4 then sold = true end
+end
+S.actions.gold_farm(false)
+check("gold farm", sold == true)
+
+S.actions.kill_aura(true)
+local before_aura = #M.sent
+M.advance(500)
+local aura_hits = 0
+for index = before_aura + 1, #M.sent do
+  if M.sent[index].pid == "CastSkill" then aura_hits = aura_hits + 1 end
+end
+S.actions.kill_aura(false)
+check("kill aura", aura_hits >= 1, aura_hits)
 
 print(string.format("\n%d passed, %d failed", passed, failed))
 os.exit(failed == 0 and 0 or 1)
