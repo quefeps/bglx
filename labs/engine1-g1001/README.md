@@ -2,7 +2,16 @@
 
 This is a separate lab under `labs/` for **Engine 1 game-plugin injection**, using g1001
 (“Survival Games / hungry game”) as the first target. It is intentionally not
-part of the engine2 BGLX runtime. Engine 1 uses a different archive format
+part of the engine2 BGLX runtime.
+
+> **Live status (2026-12-04): the client-side appres injection did not run.**
+> The patched `appres-g1001.zip` was installed and g1001 was entered. Logcat
+> showed `CGame::loadScript pluginMainPath: .../g1001/lua/client/PluginMain.lua`,
+> but neither the original `PluginMain` nor the probe produced a line. The
+> original appres was restored. The current client appears to be native; the
+> appres `res.pack` is the server-side script package, not a loaded client Lua
+> entry. Do not treat `probe.lua` or `chest_early.lua` as active until a vector
+> is confirmed. See [STATUS.md](STATUS.md). Engine 1 uses a different archive format
 (`res.pack` + `sandboxol`), a different loader, and a different set of native
 globals.
 
@@ -152,9 +161,9 @@ adb logcat -c
 adb logcat | grep -E 'bglx-e1|Lua|error'
 ```
 
-Enter a g1001 room. The `data_report` plugin runs after the client framework is
-up; it waits 2.5 seconds and then loads `probe.lua`, which waits another 4
-seconds before doing anything.
+Enter a g1001 room. This path is only active if the appres `PluginMain` vector
+is actually executed. The live result in [STATUS.md](STATUS.md) is negative on
+the tested build. The probe is also **not a panel**: it writes log lines only.
 
 After the first run, you can replace the remote probe with the **experiment** script:
 
