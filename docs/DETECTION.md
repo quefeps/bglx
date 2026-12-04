@@ -50,12 +50,12 @@ build can see without doing something exotic.
 
 From the engine1 notes (which may or may not exist in an engine2 build):
 
-- client Lua length check (`doCheckFileLen`) — not applied to new client modules
-- `check_lua_hook` — compares the source file of `io.open`, which bglx does not
+- client Lua length check (`doCheckFileLen`), not applied to new client modules
+- `check_lua_hook`, which compares the source file of `io.open`, which bglx does not
   touch
-- `check_illegal_lua_files` — flags native globals that exist on the client but
+- `check_illegal_lua_files`, which flags native globals that exist on the client but
   not the server; bglx adds no native globals
-- movement / combat anti-cheat — native, report-only by default in the engine1
+- movement and combat anti-cheat, native, report-only by default in the engine1
   config; still the real risk if a script is greedy
 
 None of this is a promise. Treat it as a checklist to re-verify when the game
