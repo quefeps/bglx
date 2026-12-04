@@ -102,6 +102,7 @@ check("toggle has menu row", toggle_row ~= nil)
 if toggle_row then
   M.click_widget(toggle_row)
   check("row click toggles", toggle.value == true and states[3] == true)
+  check("row label updates", type(toggle_row.text) == "string" and toggle_row.text:find("%[ON") ~= nil, toggle_row.text)
 end
 
 -- Actions.

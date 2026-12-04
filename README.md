@@ -20,8 +20,10 @@ Unofficial. Not affiliated with Sandboxol or Blockman GO. Use at your own risk.
 ## Status
 
 This is a working base layer. The packer and runtime are tested against real
-engine2 packages in a headless host. A live room test on a phone is still open,
-so treat the first install as a test install.
+engine2 packages in a headless host, and the plugin path has loaded in a live
+g2033 room. The live run covered the plugin entry, runtime boot, an external
+script, the 21-feature g2033 surface, the menu and the executor. Individual
+server actions still need their own live checks.
 
 Working:
 
@@ -82,7 +84,7 @@ bglx install g2041.zip --script my-script.lua --game-id g2041 --dry-run
 Some installs use `com.sandboxol.blockymods` without `.channel.official`. The
 folder name and the zip name must match the game id.
 
-Enter the room again. A `bglx` button appears in the top right. Tap it to open
+Enter the room again. A `bglx` button appears on the left side. Tap it to open
 the panel. Use `--no-menu` if you want the scripts without a visible panel.
 
 ## Injection modes

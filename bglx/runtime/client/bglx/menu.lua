@@ -139,12 +139,12 @@ end
 
 local function build_window()
   local screen_w = X.ui.size()
-  local x = math.max(16, screen_w - state.width - 18)
+  local x = math.max(16, math.floor((screen_w - state.width) / 2))
 
   state.panel = X.ui.panel({
     name = "bglx_panel",
     x = x,
-    y = 92,
+    y = 140,
     width = state.width,
     height = state.height,
     background = COL.bg,
@@ -163,7 +163,7 @@ local function build_window()
     scale = 0.78,
   })
 
-  local runner = X.ui.button(state.panel, "run", state.width - 102, 10, 44, 32, function()
+  X.ui.button(state.panel, "run", state.width - 102, 10, 44, 32, function()
     if type(X.open_executor) == "function" then X.open_executor() end
   end, {
     name = "bglx_executor_open",
@@ -171,9 +171,7 @@ local function build_window()
     background = "0.07 0.09 0.13 0.92",
     scale = 0.8,
   })
-  if runner then runner.is_runner = true end
-
-  local close = X.ui.button(state.panel, "x", state.width - 52, 10, 36, 32, function()
+  X.ui.button(state.panel, "x", state.width - 52, 10, 36, 32, function()
     M.close()
   end, {
     name = "bglx_close",
@@ -181,8 +179,6 @@ local function build_window()
     background = "0.18 0.07 0.08 0.95",
     scale = 1,
   })
-  if close then close.is_close = true end
-
   state.prev = X.ui.button(state.panel, "<", 16, state.height - 38, 36, 28, function()
     state.page = state.page - 1
     M.refresh()
@@ -212,7 +208,7 @@ local function build_window()
     scale = 0.72,
   })
 
-  state.launcher = X.ui.button(X.ui.root(), "bglx", math.max(16, screen_w - 92), 24, 72, 34, function()
+  state.launcher = X.ui.button(X.ui.root(), "bglx", 18, 270, 72, 34, function()
     if X.ui.is_visible(state.panel) then M.close() else M.open() end
   end, {
     name = "bglx_launcher",
@@ -262,7 +258,7 @@ function M.install(x)
   x.ui_ready(function()
     if build_window() then
       M.refresh()
-      x.events.on("changed", function() M.refresh_labels() end)
+      x.events.on("changed", function() refresh_labels() end)
       x.events.on("registry", function() M.refresh() end)
     end
   end)

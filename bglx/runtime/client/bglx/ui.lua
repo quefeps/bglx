@@ -177,16 +177,31 @@ function M.on_click(button, fn)
     pcall(fn)
   end
 
-  local bound = false
-  if type(button.registerEvent) == "function" then
-    local ok = pcall(button.registerEvent, button, "ButtonClick", handler)
-    bound = bound or ok
+  -- A native widget can throw when an unimplemented property is read. Reading
+  -- registerEvent is one of those cases on g2033, so every probe is guarded and
+  -- subscribe is preferred.
+  local function method(name)
+    local ok, fn = pcall(function() return button[name] end)
+    if ok and type(fn) == "function" then return fn end
+    return nil
   end
-  if type(button.subscribe) == "function" and UIEvent then
-    local ok = pcall(button.subscribe, button, UIEvent.EventButtonClick, handler)
+
+  local bound = false
+  local subscribe = method("subscribe")
+  if subscribe and UIEvent then
+    local ok = pcall(subscribe, button, UIEvent.EventButtonClick, handler)
     bound = bound or ok
     if UIEvent.EventWindowClick then
-      pcall(button.subscribe, button, UIEvent.EventWindowClick, handler)
+      pcall(subscribe, button, UIEvent.EventWindowClick, handler)
+    end
+  end
+  -- Only probe the other binding when subscribe did not work. Reading an
+  -- unimplemented method on the native widget logs GET_GLOBAL on g2033.
+  if not bound then
+    local register = method("registerEvent")
+    if register then
+      local ok = pcall(register, button, "ButtonClick", handler)
+      bound = bound or ok
     end
   end
   return bound
@@ -214,7 +229,7 @@ end
 
 function M.panel(opts)
   opts = opts or {}
-  local widget = M.make({ "Layout", "Frame" }, opts.name or M.unique("panel"))
+  local widget = M.make({ "Frame", "Layout" }, opts.name or M.unique("panel"))
   if not widget then return nil end
 
   M.set_prop(widget, "FrameEnabled", "true")

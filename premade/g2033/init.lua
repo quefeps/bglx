@@ -132,24 +132,31 @@ end
 
 --------------------------------------------------------------- player state
 
+local function call(entity, method)
+  if entity == nil or type(entity[method]) ~= "function" then return nil end
+  local ok, value = pcall(entity[method], entity)
+  return ok and value or nil
+end
+
 function S.actions.info()
   if Me == nil then return nil end
-  local pos
-  if type(Me.getPosition) == "function" then
-    local ok, value = pcall(Me.getPosition, Me)
-    if ok then pos = value end
-  end
+  local hp = call(Me, "getCurHp")
+  local max_hp = call(Me, "getMaxHp")
+  local atk = call(Me, "getAtk")
+  local speed = call(Me, "getSpeed")
+  local move_speed = call(Me, "getMoveSpeed")
+  local hurt_sub = call(Me, "getHurtSub")
   return {
     obj_id = Me.objID,
     name = Me.name,
     map = Me.map and Me.map.name or nil,
-    pos = pos,
-    hp = num(get("curHp")),
-    max_hp = num(get("maxHp")),
-    atk = num(get("atk")),
-    speed = num(get("speed")),
-    move_speed = num(get("moveSpeed")),
-    hurt_sub = num(get("hurtSub")),
+    pos = call(Me, "getPosition"),
+    hp = num(hp ~= nil and hp or get("curHp")),
+    max_hp = num(max_hp ~= nil and max_hp or get("maxHp")),
+    atk = num(atk ~= nil and atk or get("atk")),
+    speed = num(speed ~= nil and speed or get("speed")),
+    move_speed = num(move_speed ~= nil and move_speed or get("moveSpeed")),
+    hurt_sub = num(hurt_sub ~= nil and hurt_sub or get("hurtSub")),
   }
 end
 

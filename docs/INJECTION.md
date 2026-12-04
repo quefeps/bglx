@@ -181,7 +181,8 @@ list. The file runner panel calls the same loader.
 | g2033 plugin boot on the host | pass |
 | g2033 surface boot on the host | pass |
 | real `common/plugin_manager.lua` loads the injected plugin | pass |
-| live room boot on a phone | not done |
+| live g2033 room boot, menu and executor | pass |
+| live gameplay effect for each g2033 action | not checked |
 
 The audit is structural. It proves the archive can take the plugin layout, the
 directory entries are present, the entry files are unchanged and the checksums
