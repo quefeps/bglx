@@ -258,3 +258,9 @@ rebuilds the rows from the registries.
 | `bglx.game` | game id written by the packer, e.g. `g2041` |
 | `bglx.author` | `quefep` |
 | `bglx.discord` | invite URL |
+| `bglx.profile` | the generated entry for this game, or an unknown-game stub |
+| `bglx.profiles` | all 31 generated engine2 pack profiles |
+
+The profile fields are `title`, `archetype`, `entry`, `lua`, `bts`, `modules`,
+`handlers`, `plugin_dirs`, `updated` and `flags`. They describe the pack shape.
+They do not change how the loader works. See `docs/COMPATIBILITY.md`.
