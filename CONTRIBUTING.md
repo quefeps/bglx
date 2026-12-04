@@ -27,8 +27,8 @@ The g2041 test expects the sibling workspace:
 ../BlockmanGO-App-Vault/engine2-g2041-gold/g2041-gold-full.zip
 ```
 
-Set `BGLX_G2041` if your copy is elsewhere (not wired up yet; edit the constant
-in `tests/test_g2041.py` for now).
+Set `BGLX_G2041` to another copy if yours is elsewhere. The test is skipped when
+the file is missing, so a clean clone still runs the packer and Lua tests.
 
 The Lua-only test is:
 
