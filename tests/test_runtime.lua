@@ -47,6 +47,13 @@ M.click("bglx_launcher")
 check("launcher opens panel", M.widget("bglx_panel") and M.widget("bglx_panel").visible == true)
 X.menu.close()
 check("close hides panel", M.widget("bglx_panel").visible == false)
+local run_button = M.widget("bglx_executor_open")
+check("executor shortcut", run_button ~= nil)
+if run_button then
+  M.click_widget(run_button)
+  check("executor opens", M.widget("bglx_executor") ~= nil)
+  X.executor.close()
+end
 
 -- Named events.
 local event_value = nil
